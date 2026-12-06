@@ -58,7 +58,20 @@ jobs:
           }
           Get-ChildItem $dir
 
+      - name: Kiểm tra PR WinGet đang mở
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $q = [uri]::EscapeDataString('repo:microsoft/winget-pkgs isthaison.GoTV in:title type:pr state:open')
+          $resp = gh api "search/issues?q=$q" | ConvertFrom-Json
+          if ($resp.total_count -gt 0) {
+            Write-Warning "Đã có PR WinGet đang mở cho isthaison.GoTV — bỏ qua submit để tránh trùng."
+            "WINGET_SKIP=1" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
+
       - name: Validate và submit
+        if: env.WINGET_SKIP != '1'
         shell: pwsh
         run: |
           $dir = "packaging/winget/isthaison/GoTV/$env:APP_VERSION"

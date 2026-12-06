@@ -10,7 +10,7 @@ mã nguồn.
 |---|---|---|
 | GitHub Releases | tải `.exe` / `.pkg` / `.dmg` / `.deb` / `.rpm` | ✅ Đang phát hành |
 | Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
-| Windows (Winget) | `winget install isthaison.GoTV` | ⏳ Chờ submit lần đầu (xem dưới) |
+| Windows (Winget) | `winget install isthaison.GoTV` | ⏳ PR [#476263](https://github.com/microsoft/winget-pkgs/pull/476263) (0.9.34) chờ moderator duyệt |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow, chờ đẩy lần đầu |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Có spec + workflow, chờ tạo project COPR |
 | macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
@@ -28,6 +28,11 @@ Workflow `build-windows.yml` đã tự:
 tài khoản đã fork `microsoft/winget-pkgs`) trong **Settings → Secrets and variables →
 Actions**. Không có token thì bước submit chỉ cảnh báo và bỏ qua, manifest vẫn được
 sinh ra trong workspace.
+
+Trạng thái hiện tại: PR **[#476263](https://github.com/microsoft/winget-pkgs/pull/476263)**
+đã được cập nhật lên **0.9.34** (hash đã đối chiếu, schema 1.28) và đang chờ moderator
+duyệt. Trước khi PR này merge, workflow sẽ **không** submit bản mới để tránh tạo PR
+trùng; sau khi merge, tag tiếp theo sẽ tự thêm version mới.
 
 > Vì sao trước đây không lên Winget: workflow cũ gọi `wingetcreate update
 > isthaison.GoTV`, nhưng gói **chưa từng tồn tại** trong `winget-pkgs` nên `update`
