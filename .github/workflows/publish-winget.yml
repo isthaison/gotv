@@ -1,0 +1,72 @@
+name: Publish WinGet
+
+# Chạy tay khi cần đẩy một bản lên winget-pkgs mà không phải tạo tag mới.
+# Cần secret WINGET_TOKEN (classic PAT có quyền public_repo, tài khoản đã fork
+# microsoft/winget-pkgs). Không có token thì chỉ validate manifest.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Phiên bản cần đẩy (bỏ trống = đọc file VERSION)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  winget:
+    runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN || secrets.WINGET_CREATE_GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xác định phiên bản
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}".Trim()
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $ver = (Get-Content VERSION -Raw).Trim()
+          }
+          if ($ver -notmatch '^\d+\.\d+\.\d+$') {
+            throw "Phiên bản không hợp lệ: '$ver'"
+          }
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Tạo manifest nếu chưa có
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          $dir = "packaging/winget/isthaison/GoTV/$ver"
+          if (Test-Path $dir) {
+            Write-Host "Dùng manifest có sẵn: $dir"
+            exit 0
+          }
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "packaging/winget/template/*" $dir -Force
+          $exe = "gotv-$ver-x64-setup.exe"
+          $url = "https://github.com/isthaison/gotv/releases/download/v$ver/$exe"
+          Write-Host "Tải $url"
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
+          $date = (Get-Date -Format "yyyy-MM-dd")
+          Get-ChildItem $dir -Filter *.yaml | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            $c = $c.Replace("__VERSION__", $ver).Replace("__SHA256__", $sha).Replace("__DATE__", $date)
+            Set-Content -Path $_.FullName -Value $c -NoNewline
+          }
+          Get-ChildItem $dir
+
+      - name: Validate và submit
+        shell: pwsh
+        run: |
+          $dir = "packaging/winget/isthaison/GoTV/$env:APP_VERSION"
+          Write-Host "Downloading latest wingetcreate..."
+          Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "wingetcreate.exe"
+          .\wingetcreate.exe validate $dir
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_TOKEN)) {
+            Write-Warning "WINGET_TOKEN chưa cấu hình — manifest hợp lệ, chưa submit."
+            exit 0
+          }
+          .\wingetcreate.exe submit $dir --token $env:WINGET_TOKEN

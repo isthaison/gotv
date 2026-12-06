@@ -13,7 +13,7 @@ mã nguồn.
 | Windows (Winget) | `winget install isthaison.GoTV` | ⏳ Chờ submit lần đầu (xem dưới) |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow, chờ đẩy lần đầu |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Có spec + workflow, chờ tạo project COPR |
-| macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ⏳ Có cask + workflow, chờ tạo tap |
+| macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
 | Flathub / Snap | — | ❌ Không phù hợp (xem cuối) |
 
 ## Windows — Winget
@@ -38,6 +38,10 @@ sinh ra trong workspace.
 ```cmd
 packaging\winget\submit-winget.cmd
 ```
+
+Hoặc chạy workflow **Publish WinGet** trong tab Actions (nhập phiên bản, bỏ trống
+để dùng `VERSION`) — tiện khi cần đẩy bản hiện tại mà không tạo tag mới. Workflow
+này chỉ validate nếu chưa có `WINGET_TOKEN`.
 
 ## Linux — script cài một dòng
 
@@ -103,15 +107,15 @@ Không có secret thì workflow chỉ cảnh báo và bỏ qua.
 
 ## macOS — Homebrew
 
-Cask mẫu: `packaging/homebrew/Casks/gotv.rb` (cài từ `.pkg`, uninstall theo
+Tap: **<https://github.com/isthaison/homebrew-gotv>** (đã tạo). Cask mẫu trong
+repo này: `packaging/homebrew/Casks/gotv.rb` (cài từ `.pkg`, uninstall theo
 `pkgutil: org.freedesktop.IBus.GoTV`).
 
-Tạo tap một lần:
+Để tự động cập nhật tap mỗi bản:
 
-1. Tạo repo **`isthaison/homebrew-gotv`** (public, có thư mục `Casks/`).
-2. Thêm secret **`HOMEBREW_TAP_TOKEN`** (PAT có quyền push repo tap). Tuỳ chọn:
+1. Thêm secret **`HOMEBREW_TAP_TOKEN`** (PAT có quyền push repo tap). Tuỳ chọn:
    biến `HOMEBREW_TAP_REPO` nếu tên repo khác.
-3. Workflow `publish-homebrew.yml` sẽ tự tải `.pkg` của bản mới, tính SHA256,
+2. Workflow `publish-homebrew.yml` sẽ tự tải `.pkg` của bản mới, tính SHA256,
    cập nhật cask và push lên tap.
 
 Người dùng cài:

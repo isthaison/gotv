@@ -90,6 +90,15 @@ Không cần biết lập trình — chọn đúng hệ điều hành và làm t
 [Releases](https://github.com/isthaison/gotv/releases/latest), nhấp đúp để cài.
 Đăng xuất/đăng nhập lại → **System Settings → Keyboard → Input Sources → + → Vietnamese → GoTV**.
 
+Hoặc dùng Homebrew:
+
+```sh
+brew install --cask isthaison/gotv/gotv
+```
+
+> Bản macOS chưa notarize; nếu bị chặn, mở **System Settings → Privacy & Security**
+> và bấm **Open Anyway**.
+
 **Linux (Ubuntu/Debian/Fedora)** — cài một dòng (tự chọn `.deb`/`.rpm`, bản mới nhất):
 
 ```sh
@@ -111,8 +120,8 @@ Input Sources và bật biểu tượng khay. Nếu chưa thấy: **Settings →
 
 > Gặp lỗi? Chạy `./gtv.sh doctor` (bản mã nguồn) hoặc `gotv --cli` để kiểm tra nhanh.
 
-Các kênh khác (AUR cho Arch, Fedora COPR, Homebrew tap cho macOS) đang được chuẩn bị —
-xem [docs/distribution.md](docs/distribution.md) để biết trạng thái và cách bật.
+Các kênh khác: Homebrew tap đã có (lệnh ở trên); AUR cho Arch và Fedora COPR đang
+chờ kích hoạt lần đầu — xem [docs/distribution.md](docs/distribution.md).
 
 ## Build từ mã nguồn (dành cho lập trình viên)
 
