@@ -1,0 +1,21 @@
+pkgbase = gotv-bin
+	pkgdesc = Bộ gõ tiếng Việt Telex/VNI (IBus) — bản dựng sẵn
+	pkgver = 0.9.34
+	pkgrel = 1
+	url = https://github.com/isthaison/gotv
+	arch = x86_64
+	license = MIT
+	depends = glib2
+	depends = gtk3
+	depends = libayatana-appindicator
+	depends = hicolor-icon-theme
+	depends = ibus
+	optdepends = fcitx5: dùng qua adapter gotv-fcitx5-bin
+	provides = gotv
+	conflicts = gotv
+	conflicts = gotiengviet
+	replaces = gotiengviet
+	source = gotv_0.9.34-1_amd64.deb::https://github.com/isthaison/gotv/releases/download/v0.9.34/gotv_0.9.34-1_amd64.deb
+	sha256sums = 51d08f43fc6fb2ff1d3ac4d37c74550984edd903d30dafcf0975d50877576469
+
+pkgname = gotv-bin

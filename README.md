@@ -74,7 +74,47 @@ $ build/gotv-demo --transform telex duocjwd
 | Windows 10/11 | TSF Text Service + app khay | ✅ Ổn định — `gotv-*-x64-setup.exe` ở [Releases](https://github.com/isthaison/gotv/releases/latest) |
 | macOS (Apple Silicon & Intel) | InputMethodKit `.app` (Native IMK) | ✅ Ổn định — `gotv-*-macos.pkg` / `.dmg` ở [Releases](https://github.com/isthaison/gotv/releases/latest) |
 
-## Bắt đầu nhanh
+## Cài đặt nhanh (người dùng)
+
+Không cần biết lập trình — chọn đúng hệ điều hành và làm theo 1 bước cài + 1 bước bật bộ gõ.
+
+**Windows 10/11** — tải `gotv-<version>-x64-setup.exe` ở
+[Releases](https://github.com/isthaison/gotv/releases/latest), nhấp đúp để cài
+(per-user, không bắt buộc quyền admin). Sau đó đăng xuất/đăng nhập lại →
+**Settings → Time & Language → Language → Add a keyboard → GoTV**, chuyển bằng `Win+Space`.
+
+> Tùy chọn Winget: `winget install isthaison.GoTV`. Gói có thể chưa được duyệt tại thời điểm
+> bạn cài — nếu lệnh báo không tìm thấy, hãy dùng bộ cài trực tiếp ở trên.
+
+**macOS** — tải `gotv-<version>-macos.pkg` (hoặc `.dmg`) ở
+[Releases](https://github.com/isthaison/gotv/releases/latest), nhấp đúp để cài.
+Đăng xuất/đăng nhập lại → **System Settings → Keyboard → Input Sources → + → Vietnamese → GoTV**.
+
+**Linux (Ubuntu/Debian/Fedora)** — cài một dòng (tự chọn `.deb`/`.rpm`, bản mới nhất):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash
+```
+
+Muốn dùng Fcitx5 thì thêm `--fcitx5`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash -s -- --fcitx5
+```
+
+Hoặc tải tay `.deb`/`.rpm` ở [Releases](https://github.com/isthaison/gotv/releases/latest) rồi
+`sudo apt install ./gotv_*.deb` / `sudo dnf install ./gotv-*.rpm`.
+
+Sau khi cài, mở **GoTV** (menu ứng dụng hoặc chạy `gotv`) — ứng dụng tự thêm GoTV vào
+Input Sources và bật biểu tượng khay. Nếu chưa thấy: **Settings → Keyboard → Input Sources
+→ + → Vietnamese → GoTV**, rồi chuyển bằng `Super+Space`.
+
+> Gặp lỗi? Chạy `./gtv.sh doctor` (bản mã nguồn) hoặc `gotv --cli` để kiểm tra nhanh.
+
+Các kênh khác (AUR cho Arch, Fedora COPR, Homebrew tap cho macOS) đang được chuẩn bị —
+xem [docs/distribution.md](docs/distribution.md) để biết trạng thái và cách bật.
+
+## Build từ mã nguồn (dành cho lập trình viên)
 
 **Linux** (Ubuntu/GNOME):
 
@@ -89,29 +129,22 @@ Rồi vào **Settings → Keyboard → Input Sources** thêm **GoTV**
 (một nguồn duy nhất; chuyển Telex/VNI trong app indicator hoặc Setup),
 chuyển bằng `Super+Space`. Chi tiết: [docs/dev.md](docs/dev.md).
 
-**Linux (Fcitx5)**: từ GoTV 0.9.32, tải cả hai gói `.deb` `gotv_<version>-1_amd64.deb`
-và `gotv-fcitx5_<version>-1_amd64.deb` từ [Releases](https://github.com/isthaison/gotv/releases/latest),
-rồi cài bằng `sudo apt install ./gotv_<version>-1_amd64.deb ./gotv-fcitx5_<version>-1_amd64.deb`.
-Gói adapter cài phần dùng chung và Fcitx5 nếu máy chưa có. Sau khi cài, mở
-Fcitx5 Configuration → **Input Method** → **+** → thêm **GoTV**; nếu Fcitx5 đang
-chạy, chạy `fcitx5-remote -r` hoặc đăng xuất/đăng nhập lại. Có thể build từ source
-theo [hướng dẫn phát triển](docs/dev.md). Adapter hỗ trợ Telex/VNI và mở rộng
-macro/emoji bằng Tab; bảng gợi ý từ điển hiện mới có trên IBus.
+**Linux (Fcitx5)**: build thêm adapter rồi cài:
 
-**Windows 10/11**:
-- Cài qua Windows Package Manager (**Winget**):
-  ```cmd
-  winget install isthaison.GoTV
-  ```
-- Hoặc tải trực tiếp bộ cài `gotv-<version>-x64-setup.exe` tại [Releases](https://github.com/isthaison/gotv/releases/latest) (cài đặt per-user nhanh chóng, không bắt buộc quyền admin).
-- Đăng xuất/đăng nhập lại hoặc khởi động app → chuyển đổi bằng phím tắt `Ctrl+Shift` / `Alt+Z` hoặc `Win+Space`. Chi tiết: [docs/windows.md](docs/windows.md).
+```sh
+make fcitx5
+sudo ./gtv.sh install
+```
 
-**macOS**: tải `gotv-<version>-macos.pkg` hoặc `.dmg` ở trang
-[Releases](https://github.com/isthaison/gotv/releases/latest).
-- Với gói `.pkg`: Nhấp đúp chuột để chạy cài đặt tự động vào `/Library/Input Methods/`.
-- Với file `.dmg`: Kéo thả `GoTV.app` vào thư mục `Input Methods`.
-Đăng xuất/đăng nhập lại → vào **System Settings → Keyboard → Input Sources** bấm **+** thêm **GoTV**.
-Chuyển đổi nguồn gõ bằng `Fn/Caps Lock` hoặc `Control+Space`. Chi tiết: [docs/macos.md](docs/macos.md).
+Sau đó mở Fcitx5 Configuration → **Input Method** → **+** → thêm **GoTV**;
+nếu Fcitx5 đang chạy, chạy `fcitx5-remote -r` hoặc đăng xuất/đăng nhập lại.
+Chi tiết: [docs/dev.md](docs/dev.md).
+
+**Windows 10/11**: build trong MSYS2 MinGW 64-bit rồi chạy `gtv build`, `gtv install`
+(hoặc `.\gtv.cmd`). Chi tiết: [docs/windows.md](docs/windows.md).
+
+**macOS**: `./gtv.sh build` rồi `./gtv.sh install` (app vào `~/Library/Input Methods`).
+Chi tiết: [docs/macos.md](docs/macos.md).
 
 ## Quy tắc gõ (Telex/VNI)
 
@@ -152,7 +185,9 @@ build/gotv-demo --correct kông            # sửa lỗi (offline)
 ibus-setup-gotv            # GUI Linux (tự bật tray nền)
 ibus-setup-gotv --tray     # chỉ indicator
 ibus-setup-gotv --cli      # terminal
-./gtv.sh build | test | vet | install | uninstall | package | bump | help
+./gtv.sh doctor                            # kiểm tra cài đặt + gợi ý sửa
+./install.sh --dry-run                     # xem gói Linux sẽ cài (không cài)
+./gtv.sh build | test | vet | install | uninstall | package | bump | doctor | help
 # Windows (MSYS2 MinGW hoặc cmd):  gtv build | test | install | uninstall | package
 # macOS: ./gtv.sh build | test | install | uninstall | package  (app vào ~/Library/Input Methods)
 ```

@@ -1,0 +1,46 @@
+name: Publish Fedora COPR
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copr:
+    runs-on: ubuntu-latest
+    env:
+      COPR_LOGIN: ${{ secrets.COPR_LOGIN }}
+      COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+      COPR_USERNAME: ${{ vars.COPR_USERNAME || 'isthaison' }}
+      COPR_PROJECT: ${{ vars.COPR_PROJECT || 'gotv' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bỏ qua khi chưa cấu hình token
+        if: env.COPR_LOGIN == '' || env.COPR_TOKEN == ''
+        run: echo "::warning::COPR_LOGIN/COPR_TOKEN chưa cấu hình — bỏ qua COPR."
+
+      - name: Cài copr-cli
+        if: env.COPR_LOGIN != '' && env.COPR_TOKEN != ''
+        run: python3 -m pip install --user --break-system-packages copr-cli
+
+      - name: Build trên COPR
+        if: env.COPR_LOGIN != '' && env.COPR_TOKEN != ''
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.config
+          {
+            printf '[copr-cli]\n'
+            printf 'username = %s\n' "${COPR_USERNAME}"
+            printf 'login = %s\n' "${COPR_LOGIN}"
+            printf 'token = %s\n' "${COPR_TOKEN}"
+            printf 'copr_url = https://copr.fedorainfracloud.org\n'
+          } > ~/.config/copr
+          chmod 600 ~/.config/copr
+          ~/.local/bin/copr-cli buildscm "${COPR_USERNAME}/${COPR_PROJECT}" \
+            --clone-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" \
+            --commit "${GITHUB_REF_NAME}" \
+            --spec packaging/rpm/gotv.spec

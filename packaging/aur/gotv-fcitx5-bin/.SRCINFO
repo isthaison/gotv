@@ -1,0 +1,15 @@
+pkgbase = gotv-fcitx5-bin
+	pkgdesc = Adapter Fcitx5 cho GoTV — bản dựng sẵn
+	pkgver = 0.9.34
+	pkgrel = 1
+	url = https://github.com/isthaison/gotv
+	arch = x86_64
+	license = MIT
+	depends = gotv-bin
+	depends = fcitx5
+	provides = gotv-fcitx5
+	conflicts = gotv-fcitx5
+	source = gotv-fcitx5_0.9.34-1_amd64.deb::https://github.com/isthaison/gotv/releases/download/v0.9.34/gotv-fcitx5_0.9.34-1_amd64.deb
+	sha256sums = f3dddc3f8fc9b7c76b30fb3f66a486c97511869412de2dbd329a803b3c9375b6
+
+pkgname = gotv-fcitx5-bin

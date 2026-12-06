@@ -54,6 +54,7 @@ Usage: $PROG <command> [args]   (OS detected: $OS)
                       mac: copy GoTV.app to ~/Library/Input Methods
   package [VER]     OS-native installer (linux: .deb | windows: setup.exe | mac: .zip)
   bump X.Y.Z ["notes"]  bump version everywhere (single writer)
+  doctor            check the local install and print fixes (Linux focus)
   help              this help
 USAGE
 }
@@ -436,6 +437,103 @@ cmd_install_mac() {
 cmd_uninstall_mac() {
     rm -rf -- "$HOME/Library/Input Methods/GoTV.app"
     echo "Đã gỡ GoTV.app (giữ ~/.config/gotv)."
+}
+
+# ---------------- doctor ----------------
+
+# Một dòng trạng thái: nhãn, OK/WARN/FAIL và gợi ý (nếu có).
+doctor_report() {
+    local label="$1" status="$2" hint="${3:-}"
+    printf '  • %s: %s' "$label" "$status"
+    [[ -n "$hint" ]] && printf '  → %s' "$hint"
+    printf '\n'
+}
+
+doctor_check_file() {
+    local label="$1" path="$2" hint="$3"
+    if [[ -f "$path" ]]; then
+        doctor_report "$label" "OK"
+        return 0
+    fi
+    doctor_report "$label" "THIẾU" "$hint"
+    return 1
+}
+
+cmd_doctor() {
+    local problems=0
+    echo "GoTV doctor — chẩn đoán cài đặt ($OS, bản repo $(version))"
+    echo
+
+    if [[ "$OS" != linux ]]; then
+        echo "  Chẩn đoán chi tiết hiện chỉ hỗ trợ Linux."
+        echo "  Windows: xem %LOCALAPPDATA%\\gotv\\update.log"
+        echo "  macOS:   killall -9 GoTV rồi mở lại; xem docs/macos.md"
+        return 0
+    fi
+
+    echo "Tệp hệ thống:"
+    doctor_check_file "Engine IBus" /usr/libexec/ibus-engine-gotv \
+        "cài lại: sudo ./gtv.sh install (hoặc ./install.sh)" || problems=$((problems+1))
+    doctor_check_file "Bộ thiết lập (GUI)" /usr/libexec/ibus-setup-gotv \
+        "cài lại: sudo ./gtv.sh install" || problems=$((problems+1))
+    doctor_check_file "Lệnh gotv" /usr/bin/gotv \
+        "cài lại: sudo ./gtv.sh install" || problems=$((problems+1))
+    doctor_check_file "Khai báo IBus component" /usr/share/ibus/component/gotv.xml \
+        "cài lại: sudo ./gtv.sh install" || problems=$((problems+1))
+    doctor_check_file "Từ điển tiếng Việt" /usr/share/gotv/dict-vi.txt \
+        "cài lại: sudo ./gtv.sh install" || problems=$((problems+1))
+
+    echo
+    echo "IBus:"
+    if command -v ibus >/dev/null 2>&1; then
+        doctor_report "Lệnh ibus" "OK"
+        if pgrep -x ibus-daemon >/dev/null 2>&1; then
+            doctor_report "ibus-daemon đang chạy" "OK"
+        else
+            doctor_report "ibus-daemon đang chạy" "KHÔNG" "chạy: ibus-daemon -drx"
+            problems=$((problems+1))
+        fi
+        if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]] && ibus list-engine 2>/dev/null | grep -qi gotv; then
+            doctor_report "Engine GoTV đã đăng ký" "OK"
+        else
+            doctor_report "Engine GoTV đã đăng ký" "KHÔNG" "chạy: ibus restart"
+            problems=$((problems+1))
+        fi
+    else
+        doctor_report "IBus" "CHƯA CÀI" "sudo apt install ibus (hoặc dnf install ibus)"
+        problems=$((problems+1))
+    fi
+
+    echo
+    echo "Fcitx5:"
+    if [[ -f /usr/lib/x86_64-linux-gnu/fcitx5/libgotv.so || -f /usr/lib64/fcitx5/libgotv.so ]]; then
+        doctor_report "Adapter Fcitx5" "OK"
+    else
+        doctor_report "Adapter Fcitx5" "CHƯA CÀI" "tuỳ chọn: sudo ./gtv.sh install-fcitx5"
+    fi
+
+    echo
+    echo "Cấu hình người dùng:"
+    local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/gotv"
+    if [[ -f "$config_dir/config" ]]; then
+        doctor_report "Cấu hình" "OK" "$config_dir/config"
+    else
+        doctor_report "Cấu hình" "CHƯA CÓ" "chạy: gotv  (GUI sẽ tạo cấu hình mặc định)"
+    fi
+    if [[ -f "$config_dir/crash.log" || -f "${XDG_CACHE_HOME:-$HOME/.cache}/gotv/crash.log" ]]; then
+        doctor_report "Crash log" "CÓ" "xem ${XDG_CACHE_HOME:-$HOME/.cache}/gotv/crash.log"
+    fi
+
+    echo
+    if [[ "$problems" -gt 0 ]]; then
+        echo "Tìm thấy $problems vấn đề. Làm theo gợi ý ở trên rồi chạy lại: $PROG doctor"
+        return 1
+    fi
+    echo "Không phát hiện vấn đề. Nếu vẫn không gõ được:"
+    echo "  1. Chạy: gotv        (thêm GoTV vào Input Sources)"
+    echo "  2. Settings → Keyboard → Input Sources → + → Vietnamese → GoTV"
+    echo "  3. Chuyển bộ gõ bằng Super+Space"
+    return 0
 }
 
 # ---------------- dispatch ----------------
@@ -921,6 +1019,11 @@ cmd_bump() {
     if [[ -f web/src/pages/HomePage.tsx ]]; then
         sed -i -E "s/\(v[0-9]+\.[0-9]+\.[0-9]+\)/(v$ver)/g" web/src/pages/HomePage.tsx
     fi
+    # RPM spec cho COPR: Version phải khớp tag, nếu không COPR build sai bản.
+    if [[ -f packaging/rpm/gotv.spec ]]; then
+        sed -i -E "s/^Version:[[:space:]]+.*/Version:        $ver/" packaging/rpm/gotv.spec
+        sed -i -E "s/^Release:[[:space:]]+.*/Release:        1%{?dist}/" packaging/rpm/gotv.spec
+    fi
 
     echo "--- bumped $old -> $ver ---"
     echo "--- leftover $old refs (history/tests/examples are fine) ---"
@@ -942,6 +1045,7 @@ case "$command" in
     uninstall-fcitx5) cmd_uninstall_fcitx5_linux ;;
     package) shift; cmd_package "${1:-}" ;;
     bump)    shift; cmd_bump "${1:?Usage: $PROG bump X.Y.Z [\"notes\"]}" "${2:-}" ;;
+    doctor)  cmd_doctor ;;
     help|--help|-h) cmd_help ;;
-    *) echo "Unknown command '$command'. Usage: $PROG <build|test|vet|clean|install|install-fcitx5|uninstall|uninstall-fcitx5|package|bump|help>" >&2; exit 1 ;;
+    *) echo "Unknown command '$command'. Usage: $PROG <build|test|vet|clean|install|install-fcitx5|uninstall|uninstall-fcitx5|package|bump|doctor|help>" >&2; exit 1 ;;
 esac

@@ -1,0 +1,29 @@
+# Maintainer: GoTV contributors <https://github.com/isthaison/gotv>
+# Adapter Fcitx5 dựng sẵn. Gói .deb đặt addon trong /usr/lib/x86_64-linux-gnu,
+# cần chuyển sang /usr/lib/fcitx5 để Fcitx5 trên Arch nhận diện.
+pkgname=gotv-fcitx5-bin
+pkgver=0.9.34
+pkgrel=1
+pkgdesc='Adapter Fcitx5 cho GoTV — bản dựng sẵn'
+arch=('x86_64')
+url='https://github.com/isthaison/gotv'
+license=('MIT')
+depends=('gotv-bin' 'fcitx5')
+provides=('gotv-fcitx5')
+conflicts=('gotv-fcitx5')
+source=("gotv-fcitx5_${pkgver}-1_amd64.deb::${url}/releases/download/v${pkgver}/gotv-fcitx5_${pkgver}-1_amd64.deb")
+sha256sums=('f3dddc3f8fc9b7c76b30fb3f66a486c97511869412de2dbd329a803b3c9375b6')
+
+package() {
+  bsdtar -xf "${srcdir}/gotv-fcitx5_${pkgver}-1_amd64.deb" -C "${srcdir}"
+  local data
+  data=$(find "${srcdir}" -maxdepth 1 -type f -name 'data.tar.*' -print -quit)
+  [[ -n "$data" ]] || { echo 'Không tìm thấy data.tar trong gói .deb' >&2; return 1; }
+  bsdtar -xf "$data" -C "${pkgdir}"
+
+  if [[ -f "${pkgdir}/usr/lib/x86_64-linux-gnu/fcitx5/libgotv.so" ]]; then
+    install -Dm755 "${pkgdir}/usr/lib/x86_64-linux-gnu/fcitx5/libgotv.so" \
+      "${pkgdir}/usr/lib/fcitx5/libgotv.so"
+    rm -rf "${pkgdir}/usr/lib/x86_64-linux-gnu"
+  fi
+}

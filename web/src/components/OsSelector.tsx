@@ -66,15 +66,19 @@ export const OsSelector: React.FC = () => {
               </a>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-stone-200 shadow-sm space-y-2 text-xs text-stone-700">
-              <div className="font-bold text-sm text-stone-900">Cài nhanh qua Windows Package Manager (Winget)</div>
+              <div className="font-bold text-sm text-stone-900">Tùy chọn: Windows Package Manager (Winget)</div>
               <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
                 <code>winget install isthaison.GoTV</code>
               </div>
+              <p className="text-[11px] text-stone-500">
+                Gói Winget có thể chưa được duyệt tại thời điểm bạn cài. Nếu lệnh báo không tìm thấy,
+                hãy dùng bộ cài trực tiếp ở trên.
+              </p>
             </div>
             <div className="text-sm text-stone-600 space-y-2">
               <p className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
-                <span>Chạy file cài đặt (hoặc lệnh <code>winget</code> ở trên) &rarr; Đăng xuất / đăng nhập lại Windows nếu cần.</span>
+                <span>Chạy file cài đặt &rarr; Đăng xuất / đăng nhập lại Windows nếu cần.</span>
               </p>
               <p className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
@@ -109,6 +113,20 @@ export const OsSelector: React.FC = () => {
                   <Download className="w-4 h-4" /> Tải .rpm (CentOS/RHEL/Fedora)
                 </a>
               </div>
+            </div>
+
+            {/* One-line installer */}
+            <div className="bg-stone-900 text-stone-100 p-3.5 rounded-xl border border-stone-800 shadow-sm">
+              <div className="text-[11px] uppercase tracking-wide text-stone-400 font-bold mb-1.5">
+                Cài một dòng (khuyến nghị)
+              </div>
+              <div className="bg-stone-950 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
+                <code>curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash</code>
+              </div>
+              <p className="text-[11px] text-stone-400 mt-1.5">
+                Tự nhận diện .deb/.rpm và tải bản mới nhất. Dùng Fcitx5 thì thêm{' '}
+                <code className="text-amber-300">--fcitx5</code>.
+              </p>
             </div>
 
             {/* Quick Install Comparison by Distro */}

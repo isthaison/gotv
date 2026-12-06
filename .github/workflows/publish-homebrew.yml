@@ -1,0 +1,54 @@
+name: Publish Homebrew Cask
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    runs-on: ubuntu-latest
+    env:
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'isthaison/homebrew-gotv' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bỏ qua khi chưa cấu hình token
+        if: env.TAP_TOKEN == ''
+        run: echo "::warning::HOMEBREW_TAP_TOKEN chưa cấu hình — bỏ qua Homebrew."
+
+      - name: Cập nhật cask và push lên tap
+        if: env.TAP_TOKEN != ''
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            VER="$(cat VERSION)"
+          fi
+          ASSET="gotv-${VER}-macos.pkg"
+          URL="https://github.com/isthaison/gotv/releases/download/v${VER}/${ASSET}"
+          echo "Tải $URL"
+          curl -fsSL -o "/tmp/${ASSET}" "$URL"
+          SHA="$(sha256sum "/tmp/${ASSET}" | cut -d' ' -f1)"
+          echo "SHA256=${SHA}"
+
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/${TAP_REPO}.git" tap
+          mkdir -p tap/Casks
+          cp packaging/homebrew/Casks/gotv.rb tap/Casks/gotv.rb
+          sed -i -E "s/^  version \".*\"/  version \"${VER}\"/" tap/Casks/gotv.rb
+          sed -i -E "s/^  sha256 \".*\"/  sha256 \"${SHA}\"/" tap/Casks/gotv.rb
+
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Casks/gotv.rb
+          if git diff --cached --quiet; then
+            echo "Cask đã ở đúng phiên bản ${VER}."
+            exit 0
+          fi
+          git commit -m "gotv ${VER}"
+          git push

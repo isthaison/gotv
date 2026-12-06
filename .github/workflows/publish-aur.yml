@@ -1,0 +1,64 @@
+name: Publish AUR
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  aur:
+    runs-on: ubuntu-latest
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: gotv-bin
+            asset: gotv_%VER%-1_amd64.deb
+          - pkg: gotv-fcitx5-bin
+            asset: gotv-fcitx5_%VER%-1_amd64.deb
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update PKGBUILD for this release
+        if: env.AUR_SSH_PRIVATE_KEY != ''
+        run: |
+          set -euo pipefail
+          VER="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            VER="$(cat VERSION)"
+          fi
+          ASSET="${{ matrix.asset }}"
+          ASSET="${ASSET//%VER%/$VER}"
+          URL="https://github.com/isthaison/gotv/releases/download/v${VER}/${ASSET}"
+          DIR="packaging/aur/${{ matrix.pkg }}"
+
+          echo "Tải $URL"
+          curl -fsSL -o "/tmp/${ASSET}" "$URL"
+          SHA="$(sha256sum "/tmp/${ASSET}" | cut -d' ' -f1)"
+          echo "SHA256=${SHA}"
+
+          sed -i -E "s/^pkgver=.*/pkgver=${VER}/" "$DIR/PKGBUILD"
+          sed -i -E "s#/download/v[0-9]+\.[0-9]+\.[0-9]+/#/download/v${VER}/#" "$DIR/PKGBUILD"
+          sed -i -E "s/^sha256sums=.*/sha256sums=('${SHA}')/" "$DIR/PKGBUILD"
+
+          # Giữ .SRCINFO đồng bộ cho lần đẩy tay.
+          sed -i -E "s/^\tpkgver = .*/\tpkgver = ${VER}/" "$DIR/.SRCINFO"
+          sed -i -E "s#/download/v[0-9]+\.[0-9]+\.[0-9]+/#/download/v${VER}/#" "$DIR/.SRCINFO"
+          sed -i -E "s/^\tsha256sums = .*/\tsha256sums = ${SHA}/" "$DIR/.SRCINFO"
+
+      - name: Publish to AUR
+        if: env.AUR_SSH_PRIVATE_KEY != ''
+        uses: KSXGitHub/github-actions-deploy-aur@v3.0.1
+        with:
+          pkgname: ${{ matrix.pkg }}
+          pkgbuild: ./packaging/aur/${{ matrix.pkg }}/PKGBUILD
+          commit_username: isthaison
+          commit_email: isthaison@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to ${{ github.ref_name }}"
+          force_push: 'true'

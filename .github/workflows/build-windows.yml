@@ -226,22 +226,39 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       # ── WinGet Community Submission ──────────────────────────────
+      # Sinh manifest từ template rồi submit. Dùng `submit` (không phải
+      # `update`) để lần đầu gói chưa có trong winget-pkgs vẫn hoạt động.
+      - name: Generate WinGet manifests
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $ver = $env:APP_VERSION
+          $dir = "packaging/winget/isthaison/GoTV/$ver"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "packaging/winget/template/*" $dir -Force
+          $exe = "gotv-$ver-x64-setup.exe"
+          if (!(Test-Path $exe)) { throw "Missing $exe" }
+          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
+          $date = (Get-Date -Format "yyyy-MM-dd")
+          Get-ChildItem $dir -Filter *.yaml | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            $c = $c.Replace("__VERSION__", $ver).Replace("__SHA256__", $sha).Replace("__DATE__", $date)
+            Set-Content -Path $_.FullName -Value $c -NoNewline
+          }
+          Get-ChildItem $dir
+
       - name: Submit to WinGet Community Repository
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN || secrets.WINGET_CREATE_GITHUB_TOKEN }}
         run: |
+          $dir = "packaging/winget/isthaison/GoTV/$env:APP_VERSION"
           if ([string]::IsNullOrWhiteSpace($env:WINGET_TOKEN)) {
-            Write-Warning "WINGET_TOKEN is not configured in repository secrets. Skipping automatic WinGet submission."
+            Write-Warning "WINGET_TOKEN chưa cấu hình — bỏ qua submit. Manifests đã tạo tại $dir"
             exit 0
           }
           Write-Host "Downloading latest wingetcreate..."
           Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "wingetcreate.exe"
-          $downloadUrl = "https://github.com/isthaison/gotv/releases/download/v$($env:APP_VERSION)/gotv-$($env:APP_VERSION)-x64-setup.exe"
-          Write-Host "Submitting GoTV $env:APP_VERSION to winget-pkgs with URL: $downloadUrl"
-          .\wingetcreate.exe update isthaison.GoTV `
-            --version $env:APP_VERSION `
-            --urls "$downloadUrl|x64" `
-            --token $env:WINGET_TOKEN `
-            --submit
+          .\wingetcreate.exe validate $dir
+          .\wingetcreate.exe submit $dir --token $env:WINGET_TOKEN
