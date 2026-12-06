@@ -3,5 +3,6 @@
   "C_Cpp.default.configuration": "Linux",
   "files.associations": {
     "ibus.h": "c"
-  }
+  },
+  "cmake.sourceDirectory": "../linux/fcitx5"
 }
