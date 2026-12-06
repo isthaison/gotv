@@ -9,7 +9,7 @@ mã nguồn.
 | Kênh | Lệnh cài | Trạng thái |
 |---|---|---|
 | GitHub Releases | tải `.exe` / `.pkg` / `.dmg` / `.deb` / `.rpm` | ✅ Đang phát hành |
-| Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Có trong repo (sau khi push lên `main`) |
+| Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
 | Windows (Winget) | `winget install isthaison.GoTV` | ⏳ Chờ submit lần đầu (xem dưới) |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow, chờ đẩy lần đầu |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Có spec + workflow, chờ tạo project COPR |
@@ -54,7 +54,7 @@ curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | ba
 curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash -s -- --fcitx5
 ```
 
-Script cần được push lên nhánh `main` thì URL raw mới hoạt động.
+Script đã có trên nhánh `main`, dùng được ngay. `--dry-run` để xem trước gói sẽ cài.
 
 ## Arch Linux — AUR
 
@@ -144,4 +144,4 @@ tiên `.deb`/`.rpm`/AUR/COPR và bộ cài native.
 5. Fedora COPR: kiểm tra job `Publish Fedora COPR` (nếu đã cấu hình secret).
 6. Homebrew: kiểm tra job `Publish Homebrew Cask` (nếu đã cấu hình secret).
 7. Linux: xác nhận `install.sh --dry-run` trỏ đúng asset mới.
-8. Cập nhật `packaging/rpm/gotv.spec` + COPR build nếu dùng RPM native.
+8. RPM spec đã được `bump` cập nhật `Version`; COPR build lại theo tag.

@@ -162,9 +162,10 @@ fi
 log "🔧 Đang cài đặt (có thể hỏi mật khẩu sudo)…"
 if [[ "$PKG" == deb ]]; then
     $SUDO apt-get install -y "${install_files[@]}"
+elif need_cmd dnf; then
+    $SUDO dnf install -y "${install_files[@]}"
 else
-    $SUDO dnf install -y "${install_files[@]}" 2>/dev/null \
-        || $SUDO yum install -y "${install_files[@]}"
+    $SUDO yum install -y "${install_files[@]}"
 fi
 
 # Làm mới IBus cho phiên desktop hiện tại (bỏ qua nếu không có).
