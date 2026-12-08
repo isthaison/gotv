@@ -109,6 +109,25 @@ jobs:
         with:
           path: site
 
+      # API artifact đôi khi chưa hiện ngay sau khi upload; deploy-pages sẽ báo
+      # "No artifacts named github-pages". Chờ đến khi API thấy artifact.
+      - name: Chờ artifact Pages sẵn sàng
+        if: steps.pre.outputs.ready == '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for _ in $(seq 1 30); do
+            n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+                  --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length')
+            if [[ "$n" -ge 1 ]]; then
+              echo "Artifact github-pages sẵn sàng."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Artifact github-pages không xuất hiện sau 60s." >&2
+          exit 1
+
       - name: Deploy GitHub Pages
         if: steps.pre.outputs.ready == '1'
         id: deployment
