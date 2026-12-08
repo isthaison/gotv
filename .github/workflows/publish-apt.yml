@@ -1,0 +1,67 @@
+name: Publish APT Repository
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Phiên bản X.Y.Z (bỏ trống = theo tag hoặc VERSION)'
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apt-repo
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Cài công cụ APT
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dpkg-dev apt-utils gnupg
+
+      - name: Dựng & ký repository
+        id: build
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${APT_GPG_PRIVATE_KEY}" ]]; then
+            echo "::warning::APT_GPG_PRIVATE_KEY chưa cấu hình — bỏ qua APT repository."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ver="${INPUT_VERSION:-${GITHUB_REF_NAME#v}}"
+          if ! [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            ver="$(tr -d '[:space:]' < VERSION)"
+          fi
+          bash scripts/build-apt-repo.sh "$ver"
+          echo "skip=0" >> "$GITHUB_OUTPUT"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Commit lên main
+        if: steps.build.outputs.skip == '0'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add site/apt
+          if git diff --cached --quiet; then
+            echo "APT repository đã ở bản ${{ steps.build.outputs.version }}."
+            exit 0
+          fi
+          git commit -m "apt: publish ${{ steps.build.outputs.version }}"
+          git push origin HEAD:main

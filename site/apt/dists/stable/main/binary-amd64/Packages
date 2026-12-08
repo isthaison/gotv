@@ -1,0 +1,38 @@
+Package: gotv
+Version: 0.9.34-1
+Architecture: amd64
+Maintainer: GoTV Project <https://github.com/isthaison/gotv>
+Depends: libglib2.0-0, libgtk-3-0, libgdk-pixbuf-2.0-0, libayatana-appindicator3-1
+Recommends: curl, libnotify-bin
+Suggests: ibus, libibus-1.0-5
+Conflicts: gotiengviet
+Replaces: gotiengviet
+Provides: gotiengviet
+Filename: pool/main/g/gotv/gotv_0.9.34-1_amd64.deb
+Size: 406580
+MD5sum: 737c6ecb2f96af6e7571a54fc341e581
+SHA1: 9dc1228cea3370b5918fda98181f9eb42573e6c4
+SHA256: 51d08f43fc6fb2ff1d3ac4d37c74550984edd903d30dafcf0975d50877576469
+Section: utils
+Priority: optional
+Homepage: https://github.com/isthaison/gotv
+Description: Vietnamese Telex/VNI input method in native C
+  Shared C input engine, GTK settings, indicator, spelling and macro support.
+  Offline dictionary suggestions, updated from GitHub; no Go runtime is required.
+
+Package: gotv-fcitx5
+Version: 0.9.34-1
+Architecture: amd64
+Maintainer: GoTV Project <https://github.com/isthaison/gotv>
+Depends: gotv (= 0.9.34-1), fcitx5
+Filename: pool/main/g/gotv-fcitx5/gotv-fcitx5_0.9.34-1_amd64.deb
+Size: 49430
+MD5sum: 95e502002c24f36d9e4081234624f03f
+SHA1: 3b102b805dc0b5dc6ed60a0ae81d6438a25a14c0
+SHA256: f3dddc3f8fc9b7c76b30fb3f66a486c97511869412de2dbd329a803b3c9375b6
+Section: utils
+Priority: optional
+Homepage: https://github.com/isthaison/gotv
+Description: GoTV native input method adapter for Fcitx5
+ Native Fcitx5 addon using the shared GoTV Telex/VNI engine.
+

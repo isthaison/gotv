@@ -3,6 +3,8 @@
 *.tar.gz
 *.tar.xz
 *.dsc
+# APT repository published from site/apt (xem scripts/build-apt-repo.sh)
+!site/apt/pool/**/*.deb
 /tmp/
 *.log
 *.exe

@@ -124,8 +124,9 @@ export const OsSelector: React.FC = () => {
                 <code>curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash</code>
               </div>
               <p className="text-[11px] text-stone-400 mt-1.5">
-                Tự nhận diện .deb/.rpm và tải bản mới nhất. Dùng Fcitx5 thì thêm{' '}
-                <code className="text-amber-300">--fcitx5</code>.
+                Tự nhận diện .deb/.rpm và tải bản mới nhất. Thêm{' '}
+                <code className="text-amber-300">--fcitx5</code> để dùng Fcitx5, hoặc{' '}
+                <code className="text-amber-300">--apt-repo</code> để tự cập nhật bằng apt.
               </p>
             </div>
 
@@ -138,11 +139,21 @@ export const OsSelector: React.FC = () => {
                   <span>Ubuntu / Debian / Linux Mint</span>
                 </div>
                 <p className="text-stone-600 leading-relaxed">
-                  Tải file <code>.deb</code> &rarr; nhấp đúp để cài bằng <em>Software Install</em>, hoặc chạy lệnh:
+                  Thêm APT repository một lần để cài và <strong>tự cập nhật</strong> bằng <code>apt upgrade</code>:
                 </p>
                 <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
-                  <code>sudo apt install ./gotv_*_amd64.deb</code>
+                  <code>sudo install -d -m 0755 /etc/apt/keyrings &amp;&amp; curl -fsSL https://isthaison.github.io/gotv/apt/key.asc | sudo gpg --dearmor -o /etc/apt/keyrings/gotv.gpg</code>
                 </div>
+                <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
+                  <code>echo "deb [signed-by=/etc/apt/keyrings/gotv.gpg] https://isthaison.github.io/gotv/apt stable main" | sudo tee /etc/apt/sources.list.d/gotv.list</code>
+                </div>
+                <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
+                  <code>sudo apt update &amp;&amp; sudo apt install gotv</code>
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  Hoặc tải file <code>.deb</code> và cài trực tiếp:{' '}
+                  <code>sudo apt install ./gotv_*_amd64.deb</code>
+                </p>
               </div>
 
               {/* CentOS / RHEL / Fedora box */}

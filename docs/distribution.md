@@ -10,6 +10,7 @@ mã nguồn.
 |---|---|---|
 | GitHub Releases | tải `.exe` / `.pkg` / `.dmg` / `.deb` / `.rpm` | ✅ Đang phát hành |
 | Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
+| Debian/Ubuntu (APT) | `sudo apt install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/apt/> |
 | Windows (Winget) | `winget install isthaison.GoTV` | ⏳ PR [#476263](https://github.com/microsoft/winget-pkgs/pull/476263) (0.9.34) chờ moderator duyệt |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow, chờ đẩy lần đầu |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Có spec + workflow, chờ tạo project COPR |
@@ -60,6 +61,39 @@ curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | ba
 ```
 
 Script đã có trên nhánh `main`, dùng được ngay. `--dry-run` để xem trước gói sẽ cài.
+
+## Debian / Ubuntu — APT repository
+
+Repository được ký và phục vụ qua GitHub Pages:
+**<https://isthaison.github.io/gotv/apt/>** (`stable`, component `main`, `amd64`).
+
+Người dùng thêm một lần, sau đó cài/cập nhật bằng apt như mọi gói khác:
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://isthaison.github.io/gotv/apt/key.asc \
+  | sudo gpg --dearmor -o /etc/apt/keyrings/gotv.gpg
+echo "deb [signed-by=/etc/apt/keyrings/gotv.gpg] https://isthaison.github.io/gotv/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/gotv.list
+sudo apt update && sudo apt install gotv        # hoặc gotv-fcitx5
+```
+
+`install.sh --apt-repo` làm đúng các bước trên rồi cài bằng apt.
+
+- Khóa ký: `GoTV APT Repository <isthaison@users.noreply.github.com>`,
+  vân tay `DBC7 3081 F80D EE54 536C 9DE7 6D82 1709 4EB0 4C9C`
+  (`site/apt/key.asc`, `site/apt/gotv-archive-keyring.gpg`).
+- `scripts/build-apt-repo.sh X.Y.Z` tải `.deb` từ GitHub Releases, dựng
+  `Packages`/`Release` và ký (`InRelease` + `Release.gpg`).
+- Workflow `publish-apt.yml` chạy khi có tag `v*` (hoặc chạy tay), commit
+  `site/apt/**` lên `main`; Pages tự deploy lại. Cần secret
+  **`APT_GPG_PRIVATE_KEY`** (khóa bí mật armored). Không có khóa thì workflow
+  cảnh báo và bỏ qua, không phát hành metadata chưa ký.
+- Repository chỉ chứa bản mới nhất của `gotv` và `gotv-fcitx5` (pool được dọn
+  mỗi lần build), nên `apt upgrade` luôn nhận đúng bản đang phát hành.
+
+Muốn xoay khóa: tạo khóa mới, thay secret `APT_GPG_PRIVATE_KEY`, chạy lại
+workflow; người dùng cũ cần tải lại `key.asc` (hoặc cài lại keyring) một lần.
 
 ## Arch Linux — AUR
 
@@ -144,9 +178,10 @@ tiên `.deb`/`.rpm`/AUR/COPR và bộ cài native.
 
 1. `./gtv.sh bump X.Y.Z "notes"` → commit, tag `vX.Y.Z`, push tag.
 2. CI build & upload asset lên GitHub Releases.
-3. Winget: kiểm tra job `Generate WinGet manifests` + `Submit to WinGet...`.
-4. AUR: kiểm tra job `Publish AUR` (nếu đã cấu hình secret).
-5. Fedora COPR: kiểm tra job `Publish Fedora COPR` (nếu đã cấu hình secret).
-6. Homebrew: kiểm tra job `Publish Homebrew Cask` (nếu đã cấu hình secret).
-7. Linux: xác nhận `install.sh --dry-run` trỏ đúng asset mới.
-8. RPM spec đã được `bump` cập nhật `Version`; COPR build lại theo tag.
+3. Debian/Ubuntu APT: job `Publish APT Repository` dựng lại repo đã ký và commit `site/apt`.
+4. Winget: kiểm tra job `Generate WinGet manifests` + `Submit to WinGet...`.
+5. AUR: kiểm tra job `Publish AUR` (nếu đã cấu hình secret).
+6. Fedora COPR: kiểm tra job `Publish Fedora COPR` (nếu đã cấu hình secret).
+7. Homebrew: kiểm tra job `Publish Homebrew Cask` (nếu đã cấu hình secret).
+8. Linux: xác nhận `install.sh --dry-run` trỏ đúng asset mới; `apt update` thấy bản mới.
+9. RPM spec đã được `bump` cập nhật `Version`; COPR build lại theo tag.

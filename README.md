@@ -111,6 +111,20 @@ Muốn dùng Fcitx5 thì thêm `--fcitx5`:
 curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash -s -- --fcitx5
 ```
 
+**Ubuntu / Debian (APT repository, tự cập nhật bằng `apt upgrade`):**
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://isthaison.github.io/gotv/apt/key.asc \
+  | sudo gpg --dearmor -o /etc/apt/keyrings/gotv.gpg
+echo "deb [signed-by=/etc/apt/keyrings/gotv.gpg] https://isthaison.github.io/gotv/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/gotv.list
+sudo apt update && sudo apt install gotv
+```
+
+Hoặc để `install.sh` tự thêm repository: thêm `--apt-repo` vào lệnh một dòng ở trên.
+Chi tiết & gói Fcitx5: <https://isthaison.github.io/gotv/apt/>.
+
 Hoặc tải tay `.deb`/`.rpm` ở [Releases](https://github.com/isthaison/gotv/releases/latest) rồi
 `sudo apt install ./gotv_*.deb` / `sudo dnf install ./gotv-*.rpm`.
 
@@ -120,8 +134,9 @@ Input Sources và bật biểu tượng khay. Nếu chưa thấy: **Settings →
 
 > Gặp lỗi? Chạy `./gtv.sh doctor` (bản mã nguồn) hoặc `gotv --cli` để kiểm tra nhanh.
 
-Các kênh khác: Homebrew tap đã có (lệnh ở trên); AUR cho Arch và Fedora COPR đang
-chờ kích hoạt lần đầu — xem [docs/distribution.md](docs/distribution.md).
+Các kênh khác: Homebrew tap đã có (lệnh ở trên); APT repository cho Debian/Ubuntu đã hoạt
+động; AUR cho Arch và Fedora COPR đang chờ kích hoạt lần đầu — xem
+[docs/distribution.md](docs/distribution.md).
 
 ## Build từ mã nguồn (dành cho lập trình viên)
 

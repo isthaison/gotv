@@ -5,6 +5,7 @@
 #
 # Tùy chọn:
 #   --fcitx5        cài thêm adapter Fcitx5 (mặc định chỉ IBus)
+#   --apt-repo      thêm APT repository để tự cập nhật bằng apt (Debian/Ubuntu)
 #   --version X.Y.Z cài đúng phiên bản (mặc định: bản mới nhất)
 #   --dry-run       chỉ in ra gói sẽ tải, không cài
 #   --yes           không hỏi xác nhận
@@ -13,8 +14,10 @@ set -euo pipefail
 
 REPO="isthaison/gotv"
 API="https://api.github.com/repos/${REPO}/releases"
+APT_REPO="${GOTV_APT_REPO:-https://isthaison.github.io/gotv/apt}"
 
 WITH_FCITX5=0
+USE_APT_REPO=0
 DRY_RUN=0
 ASSUME_YES=0
 TAG="latest"
@@ -31,6 +34,7 @@ GoTV — cài đặt nhanh cho Linux (không cần build từ mã nguồn).
 
 Tùy chọn:
   --fcitx5        cài thêm adapter Fcitx5 (mặc định chỉ IBus)
+  --apt-repo      thêm APT repository để tự cập nhật bằng apt (Debian/Ubuntu)
   --version X.Y.Z cài đúng phiên bản (mặc định: bản mới nhất)
   --dry-run       chỉ in ra gói sẽ tải, không cài
   --yes, -y       không hỏi xác nhận
@@ -41,6 +45,7 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --fcitx5) WITH_FCITX5=1 ;;
+        --apt-repo) USE_APT_REPO=1 ;;
         --dry-run) DRY_RUN=1 ;;
         --yes|-y) ASSUME_YES=1 ;;
         --version) shift; TAG="${1:?--version cần giá trị X.Y.Z}" ;;
@@ -76,6 +81,12 @@ elif need_cmd yum; then
     PKG=rpm
 else
     die "Không tìm thấy apt-get/dnf/yum. Hãy tải gói .deb hoặc .rpm thủ công từ https://github.com/${REPO}/releases/latest"
+fi
+
+if [[ "$USE_APT_REPO" == 1 ]]; then
+    [[ "$PKG" == deb ]] || die "--apt-repo chỉ dùng cho Debian/Ubuntu (apt-get)."
+    [[ "$DEB_ARCH" == amd64 ]] || die "APT repository hiện chỉ có gói amd64; hãy cài trực tiếp không kèm --apt-repo."
+    [[ "$TAG" == latest ]] || die "--apt-repo luôn cài bản mới nhất từ repository; bỏ --version."
 fi
 
 # --- lấy metadata release ---
@@ -118,8 +129,19 @@ fi
 if [[ "$DRY_RUN" == 1 ]]; then
     log ""
     log "Chế độ --dry-run: không tải và không cài đặt."
-    log "$main_url"
-    [[ "$WITH_FCITX5" == 1 ]] && log "$fcitx_url"
+    if [[ "$USE_APT_REPO" == 1 ]]; then
+        log "  1. curl -fsSL ${APT_REPO}/key.asc | sudo gpg --dearmor -o /etc/apt/keyrings/gotv.gpg"
+        log "  2. echo \"deb [signed-by=/etc/apt/keyrings/gotv.gpg] ${APT_REPO} stable main\" | sudo tee /etc/apt/sources.list.d/gotv.list"
+        log "  3. sudo apt-get update"
+        if [[ "$WITH_FCITX5" == 1 ]]; then
+            log "  4. sudo apt-get install -y gotv gotv-fcitx5"
+        else
+            log "  4. sudo apt-get install -y gotv"
+        fi
+    else
+        log "$main_url"
+        [[ "$WITH_FCITX5" == 1 ]] && log "$fcitx_url"
+    fi
     exit 0
 fi
 
@@ -149,6 +171,61 @@ download() {
     fi
 }
 
+finish_install() {
+    # Làm mới IBus cho phiên desktop hiện tại (bỏ qua nếu không có).
+    if need_cmd ibus && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+        ibus restart >/dev/null 2>&1 || warn "Chưa restart được IBus — chạy tay: ibus restart"
+    fi
+    if [[ "$WITH_FCITX5" == 1 ]] && need_cmd fcitx5-remote; then
+        fcitx5-remote -r >/dev/null 2>&1 || true
+    fi
+
+    log ""
+    log "✅ Đã cài GoTV $version."
+    log ""
+    if [[ "$WITH_FCITX5" == 1 ]]; then
+        log "Bước tiếp theo (Fcitx5):"
+        log "  1. Mở Fcitx5 Configuration → Input Method → + → thêm GoTV"
+        log "  2. Chuyển bộ gõ bằng Ctrl+Space (hoặc phím tắt Fcitx5 của bạn)"
+    else
+        log "Bước tiếp theo (IBus/GNOME):"
+        log "  1. Chạy: gotv        ← mở thiết lập và tự thêm GoTV vào Input Sources"
+        log "  2. Hoặc: Settings → Keyboard → Input Sources → + → Vietnamese → GoTV"
+        log "  3. Chuyển bộ gõ bằng Super+Space"
+    fi
+    log ""
+    log "Gặp trục trặc? Chạy: gotv --cli   hoặc xem https://github.com/${REPO}/issues"
+}
+
+if [[ "$USE_APT_REPO" == 1 ]]; then
+    keyring="/etc/apt/keyrings/gotv.gpg"
+    sources="/etc/apt/sources.list.d/gotv.list"
+    log "🔑 Đang thêm khóa ký GoTV…"
+    keyfile="$tmpdir/gotv-key.asc"
+    if need_cmd curl; then curl -fsSL -o "$keyfile" "${APT_REPO}/key.asc"
+    elif need_cmd wget; then wget -qO "$keyfile" "${APT_REPO}/key.asc"
+    else die "Cần curl hoặc wget để tải khóa ký."
+    fi
+    if ! need_cmd gpg; then
+        log "   Cài gnupg để nhập khóa…"
+        $SUDO apt-get install -y gnupg
+    fi
+    $SUDO install -d -m 0755 /etc/apt/keyrings
+    $SUDO gpg --batch --yes --dearmor -o "$keyring" "$keyfile"
+    printf 'deb [signed-by=%s] %s stable main\n' "$keyring" "$APT_REPO" \
+        | $SUDO tee "$sources" >/dev/null
+
+    log "📥 Đang cập nhật danh mục gói…"
+    $SUDO apt-get update
+
+    pkgs=(gotv)
+    [[ "$WITH_FCITX5" == 1 ]] && pkgs+=(gotv-fcitx5)
+    log "🔧 Đang cài đặt (có thể hỏi mật khẩu sudo)…"
+    $SUDO apt-get install -y "${pkgs[@]}"
+    finish_install
+    exit 0
+fi
+
 main_file="$tmpdir/$(basename "$main_url")"
 download "$main_url" "$main_file"
 
@@ -168,26 +245,4 @@ else
     $SUDO yum install -y "${install_files[@]}"
 fi
 
-# Làm mới IBus cho phiên desktop hiện tại (bỏ qua nếu không có).
-if need_cmd ibus && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
-    ibus restart >/dev/null 2>&1 || warn "Chưa restart được IBus — chạy tay: ibus restart"
-fi
-if [[ "$WITH_FCITX5" == 1 ]] && need_cmd fcitx5-remote; then
-    fcitx5-remote -r >/dev/null 2>&1 || true
-fi
-
-log ""
-log "✅ Đã cài GoTV $version."
-log ""
-if [[ "$WITH_FCITX5" == 1 ]]; then
-    log "Bước tiếp theo (Fcitx5):"
-    log "  1. Mở Fcitx5 Configuration → Input Method → + → thêm GoTV"
-    log "  2. Chuyển bộ gõ bằng Ctrl+Space (hoặc phím tắt Fcitx5 của bạn)"
-else
-    log "Bước tiếp theo (IBus/GNOME):"
-    log "  1. Chạy: gotv        ← mở thiết lập và tự thêm GoTV vào Input Sources"
-    log "  2. Hoặc: Settings → Keyboard → Input Sources → + → Vietnamese → GoTV"
-    log "  3. Chuyển bộ gõ bằng Super+Space"
-fi
-log ""
-log "Gặp trục trặc? Chạy: gotv --cli   hoặc xem https://github.com/${REPO}/issues"
+finish_install

@@ -1,0 +1,20 @@
+Architectures: amd64
+Codename: stable
+Components: main
+Date: Tue, 08 Dec 2026 10:56:21 +0000
+Description: GoTV - bo go tieng Viet cho Linux
+Label: GoTV
+Origin: GoTV
+Suite: stable
+MD5Sum:
+ 2514ab9080daf1447ae7db6e2c42c259             1438 main/binary-amd64/Packages
+ 0bcaddb617cc8e7f71b67efabf09b0f0              755 main/binary-amd64/Packages.gz
+SHA1:
+ 10661581d5afe42ee0b77e359f640b49b6108f2e             1438 main/binary-amd64/Packages
+ 9900fbbb46dbaf55fea8df1d094730f2252f5bb2              755 main/binary-amd64/Packages.gz
+SHA256:
+ 6866791aba668e65265920025b6ea810f53a2c2ddf7b248f0cb1b218422b3e82             1438 main/binary-amd64/Packages
+ d7d027b3b3b7fae5fa437297998e7c61c83459c360495d7aacca3eacd3766567              755 main/binary-amd64/Packages.gz
+SHA512:
+ efd0facc59a15f0d6b487756b13b65733f8ff8fdb6496b71f69248f819191e9aa7d4179f9c05fa00d88d8078422eeb3dffda51e2c5983d05a776a5aec31304d8             1438 main/binary-amd64/Packages
+ 3e8e9a456e0400485f61a91e1cdcd1457e283f02ce0e0ae89ea3a6e97429a6efed0e81e7ac7bcce6c14e32a99700199928b502cb4e7d67f0db9b674f8665fc1f              755 main/binary-amd64/Packages.gz
