@@ -86,9 +86,10 @@ sudo apt update && sudo apt install gotv        # hoặc gotv-fcitx5
 - `scripts/build-apt-repo.sh X.Y.Z` tải `.deb` từ GitHub Releases, dựng
   `Packages`/`Release` và ký (`InRelease` + `Release.gpg`).
 - Workflow `publish-apt.yml` chạy khi có tag `v*` (hoặc chạy tay), commit
-  `site/apt/**` lên `main`; Pages tự deploy lại. Cần secret
-  **`APT_GPG_PRIVATE_KEY`** (khóa bí mật armored). Không có khóa thì workflow
-  cảnh báo và bỏ qua, không phát hành metadata chưa ký.
+  `site/apt/**` lên `main` rồi tự upload + deploy GitHub Pages (push bằng
+  `GITHUB_TOKEN` không kích hoạt workflow khác, nên không thể dựa vào `pages.yml`).
+  Cần secret **`APT_GPG_PRIVATE_KEY`** (khóa bí mật armored). Không có khóa thì
+  workflow cảnh báo và bỏ qua, không phát hành metadata chưa ký.
 - Repository chỉ chứa bản mới nhất của `gotv` và `gotv-fcitx5` (pool được dọn
   mỗi lần build), nên `apt upgrade` luôn nhận đúng bản đang phát hành.
 

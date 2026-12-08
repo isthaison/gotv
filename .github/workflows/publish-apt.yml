@@ -11,14 +11,20 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
+# Dùng chung nhóm với pages.yml để hai workflow không deploy chồng nhau.
 concurrency:
-  group: apt-repo
+  group: pages
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -65,3 +71,16 @@ jobs:
           fi
           git commit -m "apt: publish ${{ steps.build.outputs.version }}"
           git push origin HEAD:main
+
+      # Push bằng GITHUB_TOKEN không kích hoạt workflow khác, nên phải tự deploy
+      # Pages ở đây (pages.yml chỉ chạy khi web/site thay đổi từ người dùng).
+      - name: Upload site artifact
+        if: steps.build.outputs.skip == '0'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Deploy GitHub Pages
+        if: steps.build.outputs.skip == '0'
+        id: deployment
+        uses: actions/deploy-pages@v5
