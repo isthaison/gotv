@@ -14,7 +14,7 @@ mã nguồn.
 | Fedora/RHEL/Rocky/Alma (DNF) | `sudo dnf install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/rpm/> |
 | Windows (Winget) | `winget install isthaison.GoTV` | ⏳ PR [#476263](https://github.com/microsoft/winget-pkgs/pull/476263) (0.9.34) chờ moderator duyệt |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow; AUR đang tạm đóng đăng ký |
-| Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Tài khoản `isthaison` đã tạo, chờ xác minh email + tạo project |
+| Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Tài khoản `isthaison` đã xác minh email; chờ đăng nhập tạo project COPR |
 | macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
 | Flathub / Snap | — | ❌ Không phù hợp (xem cuối) |
 
@@ -153,9 +153,9 @@ tra chữ ký (`gpgcheck=1`, `repo_gpgcheck=1`), cài đặt thành công.
 
 Spec: `packaging/rpm/gotv.spec` (build từ source tag, không dùng `alien`).
 
-> **12/2026:** tài khoản Fedora `isthaison` đã được tạo với email
-> `is.thaison@gmail.com`; cần bấm link xác minh trong email (và đặt mật khẩu) để
-> kích hoạt. Sau đó: đăng nhập <https://copr.fedorainfracloud.org/>, tạo project
+> **12/2026:** tài khoản Fedora `isthaison` (email `is.thaison@gmail.com`) đã
+> được tạo và **xác minh email**. Bước còn lại: đăng nhập
+> <https://copr.fedorainfracloud.org/> (OIDC qua Fedora Accounts), tạo project
 > `gotv`, lấy API token ở <https://copr.fedorainfracloud.org/api/> rồi thêm
 > secret `COPR_LOGIN` / `COPR_TOKEN`. Kênh DNF tự host ở trên đã chạy được mà
 > không cần bước này.
