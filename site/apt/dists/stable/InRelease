@@ -4,7 +4,7 @@ Hash: SHA512
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Tue, 08 Dec 2026 11:10:44 +0000
+Date: Tue, 08 Dec 2026 11:24:55 +0000
 Description: GoTV - bo go tieng Viet cho Linux
 Label: GoTV
 Origin: GoTV
@@ -23,17 +23,17 @@ SHA512:
  3e8e9a456e0400485f61a91e1cdcd1457e283f02ce0e0ae89ea3a6e97429a6efed0e81e7ac7bcce6c14e32a99700199928b502cb4e7d67f0db9b674f8665fc1f              755 main/binary-amd64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE28cwgfgN7lRTbJ3nbYIXCU6wTJwFAmsX5bQACgkQbYIXCU6w
-TJzmpxAArDL7vVtmVY0Jx6hT0koJ8lcCJOPKhh2lXNsQi9G2oBtt4aObSzdKPJsB
-cOrfeIYvKfKdIUVvEvp+gXLLaRs26nzlKtEiJtAqhma9xUqt3mJ6GyuEqh/HZ5nf
-HDA/H3fBlM1XcTixuWgg1vw2QTzA7yAvtg/9WyDld7+5oXWj4teBOeRPYC+yl/ri
-cLQ7ZGrlW+B+W837j68DFU82z77N4+oKe0setYLLdOtoI55K7iehOnA8zr+R+dxK
-ulkLFd1MiR/o2RQqqgM+tZACdBsBdxQFQFd6kCrVOEUPltbmMkPZTiiHChm5pzwn
-hZMhErI2wgaCksejZNS22d2P0Xid64ZyUR48ETD0FgYmJwnNEKtlbkkIalu3ka0N
-tPdXR2dab5VpL9I2R8n6QmwECj03/oY+W/e8EWQlnndDoWQz6987W5HpSjn5Sx6F
-W75ovhpWjT3+EBX6SWg1ZWuBcz9uQ3GGz/DeE1fu9cB7BVi+L/dFLF+xz4RBcyly
-T0OdvrebJl58EfSoq8O4QPROJKMfo0JoDDtMv4VhTJtx9iqFM4oRjruego6F6syw
-Bhvv5BbyixsHlvS5YagQM7ko0TJwGSepXn3a779kNaBCQ2dcUb7nj2xJz7GH2x8c
-liTXoCEQbS4JtVVwbSrjznJ1yArz9nSBAEqnKvfyvHwew9GiWv4=
-=seYg
+iQIzBAEBCgAdFiEE28cwgfgN7lRTbJ3nbYIXCU6wTJwFAmsX6QcACgkQbYIXCU6w
+TJz5phAAvw5jya15G8dZY8xB2iwkxOqPK8a36ofchTxhSt68Yyc9Mz5IHt3yH/ov
+MXrjJ7+0uCI6cu7pV4aQVlhjpLylJJkrOqUihjJOWIsooh5370dIejJ/cCWMFjcU
+sUOe+vjYBwREuW6lWj5gwAfl3KphA5T7CzNBVa44WqbyjZFMvHDjalwqLT3utX9z
+pXOJV0PILMMCQqFC38oXHxQHVtFK2bEoMwcg9m9v6I2Lac0J2tEBARfuvgTBEI8V
+M0FtCgbLwXb73QQhCmQ6B/gAnq+7WWIHvO7U5LJwt2yYeQfAAe5ec2OIui66HNz7
+E7Jn5WxBJaUExfWOtlFXG5kiyndlXhaBZAOvrKmJLfHeGvkZSXSf9yZy8gq+bDhi
+dnPfoNpwvE3asHttCsi0cvVAZuopg8TpYLxTxpeaIuVEg5KnYX7gK11Gph9nOVzn
+qESkadbov9x3zc0Fd612igGU4FV6OCc0qFDPsA8yIcuC7Vsp66pwdBxm5Qxb0sWf
+tGa0pNA3NKdHvT3kdMT8u8WtWcWlWx/2bGgT3o5gDfDkCDeR14qNnBf/EDE4xbTg
+rCaGorhKxNhw/BQTdxSHmsDATnmPRn+SGi7nmDqmSZNeGnTFyFRoHFNBmMmT0HXd
+kYI5frpAR60WK25vAZnteeM4nTnn2kMJmmD9/pHTjyteaeRlPtk=
+=+NXt
 -----END PGP SIGNATURE-----

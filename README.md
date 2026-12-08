@@ -125,6 +125,17 @@ sudo apt update && sudo apt install gotv
 Hoặc để `install.sh` tự thêm repository: thêm `--apt-repo` vào lệnh một dòng ở trên.
 Chi tiết & gói Fcitx5: <https://isthaison.github.io/gotv/apt/>.
 
+**Fedora / RHEL / Rocky / AlmaLinux (DNF repository, tự cập nhật bằng `dnf upgrade`):**
+
+```sh
+sudo rpm --import https://isthaison.github.io/gotv/rpm/RPM-GPG-KEY-gotv
+curl -fsSL https://isthaison.github.io/gotv/rpm/gotv.repo | sudo tee /etc/yum.repos.d/gotv.repo >/dev/null
+sudo dnf install gotv
+```
+
+Chi tiết & gói Fcitx5: <https://isthaison.github.io/gotv/rpm/>. Hoặc dùng
+`install.sh --dnf-repo` để tự thêm repository.
+
 Hoặc tải tay `.deb`/`.rpm` ở [Releases](https://github.com/isthaison/gotv/releases/latest) rồi
 `sudo apt install ./gotv_*.deb` / `sudo dnf install ./gotv-*.rpm`.
 
@@ -134,9 +145,9 @@ Input Sources và bật biểu tượng khay. Nếu chưa thấy: **Settings →
 
 > Gặp lỗi? Chạy `./gtv.sh doctor` (bản mã nguồn) hoặc `gotv --cli` để kiểm tra nhanh.
 
-Các kênh khác: Homebrew tap đã có (lệnh ở trên); APT repository cho Debian/Ubuntu đã hoạt
-động; AUR cho Arch và Fedora COPR đang chờ kích hoạt lần đầu — xem
-[docs/distribution.md](docs/distribution.md).
+Các kênh khác: Homebrew tap đã có (lệnh ở trên); APT (Debian/Ubuntu) và DNF
+(Fedora/RHEL) repository đã hoạt động; AUR cho Arch đang chờ AUR mở lại đăng ký —
+xem [docs/distribution.md](docs/distribution.md).
 
 ## Build từ mã nguồn (dành cho lập trình viên)
 

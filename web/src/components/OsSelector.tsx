@@ -126,7 +126,8 @@ export const OsSelector: React.FC = () => {
               <p className="text-[11px] text-stone-400 mt-1.5">
                 Tự nhận diện .deb/.rpm và tải bản mới nhất. Thêm{' '}
                 <code className="text-amber-300">--fcitx5</code> để dùng Fcitx5, hoặc{' '}
-                <code className="text-amber-300">--apt-repo</code> để tự cập nhật bằng apt.
+                <code className="text-amber-300">--apt-repo</code> /{' '}
+                <code className="text-amber-300">--dnf-repo</code> để tự cập nhật.
               </p>
             </div>
 
@@ -163,11 +164,21 @@ export const OsSelector: React.FC = () => {
                   <span>CentOS / RHEL / Fedora / Rocky</span>
                 </div>
                 <p className="text-stone-600 leading-relaxed">
-                  Tải file <code>.rpm</code> &rarr; cài đặt qua trình quản lý gói DNF hoặc YUM:
+                  Thêm DNF repository một lần để <strong>tự cập nhật</strong> bằng <code>dnf upgrade</code>:
                 </p>
                 <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
-                  <code>sudo dnf install ./gotv-*.x86_64.rpm</code>
+                  <code>sudo rpm --import https://isthaison.github.io/gotv/rpm/RPM-GPG-KEY-gotv</code>
                 </div>
+                <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
+                  <code>curl -fsSL https://isthaison.github.io/gotv/rpm/gotv.repo | sudo tee /etc/yum.repos.d/gotv.repo</code>
+                </div>
+                <div className="bg-stone-900 text-emerald-400 p-2.5 rounded-lg font-mono text-[11px] overflow-x-auto">
+                  <code>sudo dnf install gotv</code>
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  Hoặc tải file <code>.rpm</code> và cài trực tiếp:{' '}
+                  <code>sudo dnf install ./gotv-*.x86_64.rpm</code>
+                </p>
               </div>
             </div>
 

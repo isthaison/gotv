@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoTV — RPM repository (Fedora / RHEL / Rocky / AlmaLinux)</title>
+<meta name="robots" content="index, follow">
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         max-width: 820px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; line-height: 1.65; }
+  h1 { font-size: 1.9rem; margin-bottom: .25rem; }
+  h1 span { color: #b22222; }
+  p.lead { margin-top: 0; opacity: .8; }
+  h2 { margin-top: 2.2rem; font-size: 1.2rem; }
+  pre { background: #1e1e23; color: #f4f4f5; padding: 1rem 1.1rem; border-radius: 10px;
+        overflow-x: auto; font-size: .875rem; line-height: 1.55; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .note { border-left: 3px solid #b22222; padding: .1rem 0 .1rem 1rem; opacity: .85; }
+  a { color: #b22222; }
+  footer { margin-top: 3rem; font-size: .85rem; opacity: .65; }
+</style>
+</head>
+<body>
+<h1><span>GoTV</span> — RPM repository</h1>
+<p class="lead">Cài và tự động cập nhật GoTV trên Fedora, RHEL, CentOS Stream, Rocky Linux và AlmaLinux.</p>
+
+<h2>1. Thêm khóa ký</h2>
+<pre><code>sudo rpm --import https://isthaison.github.io/gotv/rpm/RPM-GPG-KEY-gotv</code></pre>
+
+<h2>2. Thêm repository</h2>
+<pre><code>curl -fsSL https://isthaison.github.io/gotv/rpm/gotv.repo \
+  | sudo tee /etc/yum.repos.d/gotv.repo &gt;/dev/null</code></pre>
+<p class="note">Hoặc tải <a href="./gotv.repo">gotv.repo</a> rồi chép vào <code>/etc/yum.repos.d/</code>.</p>
+
+<h2>3. Cài đặt</h2>
+<pre><code>sudo dnf install gotv</code></pre>
+<p>Dùng Fcitx5 thay vì IBus:</p>
+<pre><code>sudo dnf install gotv-fcitx5</code></pre>
+
+<h2>Cập nhật &amp; gỡ</h2>
+<pre><code>sudo dnf upgrade                  # cập nhật theo cách thông thường
+sudo dnf remove gotv gotv-fcitx5  # gỡ cài đặt</code></pre>
+
+<h2>Thông tin repository</h2>
+<ul>
+  <li>URL: <code>https://isthaison.github.io/gotv/rpm/</code> — kiến trúc <code>x86_64</code></li>
+  <li>Khóa công khai: <a href="./RPM-GPG-KEY-gotv">RPM-GPG-KEY-gotv</a></li>
+  <li>Vân tay khóa: <code>DBC7 3081 F80D EE54 536C 9DE7 6D82 1709 4EB0 4C9C</code></li>
+  <li><code>gpgcheck=1</code> kiểm tra chữ ký gói, <code>repo_gpgcheck=1</code> kiểm tra chữ ký metadata.</li>
+  <li>Gói: <code>gotv</code> (IBus + ứng dụng GTK), <code>gotv-fcitx5</code> (adapter Fcitx5)</li>
+</ul>
+
+<footer>
+  <a href="https://isthaison.github.io/gotv/">← Trang chủ GoTV</a> ·
+  <a href="https://isthaison.github.io/gotv/apt/">APT repository (Debian/Ubuntu)</a> ·
+  <a href="https://github.com/isthaison/gotv">Mã nguồn trên GitHub</a>
+</footer>
+</body>
+</html>

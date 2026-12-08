@@ -11,9 +11,10 @@ mã nguồn.
 | GitHub Releases | tải `.exe` / `.pkg` / `.dmg` / `.deb` / `.rpm` | ✅ Đang phát hành |
 | Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
 | Debian/Ubuntu (APT) | `sudo apt install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/apt/> |
+| Fedora/RHEL/Rocky/Alma (DNF) | `sudo dnf install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/rpm/> |
 | Windows (Winget) | `winget install isthaison.GoTV` | ⏳ PR [#476263](https://github.com/microsoft/winget-pkgs/pull/476263) (0.9.34) chờ moderator duyệt |
-| Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow, chờ đẩy lần đầu |
-| Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Có spec + workflow, chờ tạo project COPR |
+| Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow; AUR đang tạm đóng đăng ký |
+| Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Tài khoản `isthaison` đã tạo, chờ xác minh email + tạo project |
 | macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
 | Flathub / Snap | — | ❌ Không phù hợp (xem cuối) |
 
@@ -85,11 +86,12 @@ sudo apt update && sudo apt install gotv        # hoặc gotv-fcitx5
   (`site/apt/key.asc`, `site/apt/gotv-archive-keyring.gpg`).
 - `scripts/build-apt-repo.sh X.Y.Z` tải `.deb` từ GitHub Releases, dựng
   `Packages`/`Release` và ký (`InRelease` + `Release.gpg`).
-- Workflow `publish-apt.yml` chạy khi có tag `v*` (hoặc chạy tay), commit
-  `site/apt/**` lên `main` rồi tự upload + deploy GitHub Pages (push bằng
-  `GITHUB_TOKEN` không kích hoạt workflow khác, nên không thể dựa vào `pages.yml`).
-  Cần secret **`APT_GPG_PRIVATE_KEY`** (khóa bí mật armored). Không có khóa thì
-  workflow cảnh báo và bỏ qua, không phát hành metadata chưa ký.
+- Workflow `publish-repos.yml` chạy khi có tag `v*` (hoặc chạy tay), commit
+  `site/apt/**` + `site/rpm/**` lên `main` rồi tự upload + deploy GitHub Pages
+  (push bằng `GITHUB_TOKEN` không kích hoạt workflow khác, nên không thể dựa vào
+  `pages.yml`). Cần secret **`APT_GPG_PRIVATE_KEY`** (khóa bí mật armored, dùng
+  chung cho APT và RPM). Không có khóa thì workflow cảnh báo và bỏ qua, không
+  phát hành metadata chưa ký.
 - Repository chỉ chứa bản mới nhất của `gotv` và `gotv-fcitx5` (pool được dọn
   mỗi lần build), nên `apt upgrade` luôn nhận đúng bản đang phát hành.
 
@@ -118,9 +120,45 @@ Từ các bản sau, workflow `publish-aur.yml` tự cập nhật `pkgver`, URL 
 rồi đẩy lên AUR khi có tag `v*`. Cần secret **`AUR_SSH_PRIVATE_KEY`** (khóa SSH
 riêng đã thêm vào tài khoản AUR). Không có secret thì workflow bỏ qua.
 
-## Fedora / RHEL — COPR
+> **12/2026:** AUR đang **tạm đóng đăng ký tài khoản mới** toàn hệ thống
+> ([thông báo trên aur.archlinux.org/register](https://aur.archlinux.org/register/):
+> "Registration on the AUR is paused while we deal with a wave of automated
+> account creation"). Không có hàng chờ thủ công; khi AUR mở lại mới đẩy được
+> gói. Workflow `publish-aur.yml` đã sẵn sàng, chỉ chờ tài khoản.
+
+## Fedora / RHEL — RPM repository (dnf)
+
+Repository được ký và phục vụ qua GitHub Pages:
+**<https://isthaison.github.io/gotv/rpm/>** (`x86_64`). Không cần tài khoản COPR.
+
+```sh
+sudo rpm --import https://isthaison.github.io/gotv/rpm/RPM-GPG-KEY-gotv
+curl -fsSL https://isthaison.github.io/gotv/rpm/gotv.repo \
+  | sudo tee /etc/yum.repos.d/gotv.repo >/dev/null
+sudo dnf install gotv        # hoặc gotv-fcitx5
+```
+
+Đã kiểm thử: Fedora (dnf5) và AlmaLinux 9 (dnf4) — metadata + gói đều qua kiểm
+tra chữ ký (`gpgcheck=1`, `repo_gpgcheck=1`), cài đặt thành công.
+
+- `scripts/build-rpm-repo.sh X.Y.Z` tải `.rpm` từ GitHub Releases, **ký từng
+  gói** (`rpm --addsign`), chạy `createrepo_c --compatibility` (gzip + sqlite để
+  tương thích cả dnf4/RHEL 8–9) và ký `repodata/repomd.xml` thành `repomd.xml.asc`.
+- Khóa ký dùng chung với APT (cùng vân tay ở trên); khóa công khai:
+  `site/rpm/RPM-GPG-KEY-gotv`.
+- Workflow `publish-repos.yml` dựng cả APT + RPM mỗi bản phát hành.
+- Repository chỉ giữ bản mới nhất của `gotv` và `gotv-fcitx5`.
+
+## Fedora / RHEL — COPR (tuỳ chọn)
 
 Spec: `packaging/rpm/gotv.spec` (build từ source tag, không dùng `alien`).
+
+> **12/2026:** tài khoản Fedora `isthaison` đã được tạo với email
+> `is.thaison@gmail.com`; cần bấm link xác minh trong email (và đặt mật khẩu) để
+> kích hoạt. Sau đó: đăng nhập <https://copr.fedorainfracloud.org/>, tạo project
+> `gotv`, lấy API token ở <https://copr.fedorainfracloud.org/api/> rồi thêm
+> secret `COPR_LOGIN` / `COPR_TOKEN`. Kênh DNF tự host ở trên đã chạy được mà
+> không cần bước này.
 
 Tạo project COPR (một lần), sau đó build:
 
@@ -179,10 +217,10 @@ tiên `.deb`/`.rpm`/AUR/COPR và bộ cài native.
 
 1. `./gtv.sh bump X.Y.Z "notes"` → commit, tag `vX.Y.Z`, push tag.
 2. CI build & upload asset lên GitHub Releases.
-3. Debian/Ubuntu APT: job `Publish APT Repository` dựng lại repo đã ký và commit `site/apt`.
+3. Debian/Ubuntu + Fedora/RHEL: job `Publish Package Repositories` dựng lại repo đã ký (APT + RPM) và deploy Pages.
 4. Winget: kiểm tra job `Generate WinGet manifests` + `Submit to WinGet...`.
 5. AUR: kiểm tra job `Publish AUR` (nếu đã cấu hình secret).
 6. Fedora COPR: kiểm tra job `Publish Fedora COPR` (nếu đã cấu hình secret).
 7. Homebrew: kiểm tra job `Publish Homebrew Cask` (nếu đã cấu hình secret).
-8. Linux: xác nhận `install.sh --dry-run` trỏ đúng asset mới; `apt update` thấy bản mới.
+8. Linux: `install.sh --dry-run` trỏ đúng asset mới; `apt update`/`dnf makecache` thấy bản mới.
 9. RPM spec đã được `bump` cập nhật `Version`; COPR build lại theo tag.

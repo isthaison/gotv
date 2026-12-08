@@ -32,8 +32,6 @@ BIN="$DIST/main/binary-amd64"
 SUITE="stable"
 COMPONENT="main"
 ARCH="amd64"
-BASE_URL="https://github.com/isthaison/gotv/releases/download/v${VERSION}"
-WAIT_SECONDS="${APT_WAIT_SECONDS:-900}"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Thiếu công cụ: $1" >&2; exit 1; }; }
 need dpkg-deb
@@ -48,34 +46,14 @@ trap 'rm -rf -- "$tmp"' EXIT
 log() { printf '%s\n' "$*"; }
 
 # --- 1. Thu thập .deb ------------------------------------------------------
+# shellcheck source=scripts/lib-release-assets.sh
+source "$ROOT/scripts/lib-release-assets.sh"
 if [[ -n "${APT_DEB_DIR:-}" ]]; then
     [[ -d "$APT_DEB_DIR" ]] || { echo "APT_DEB_DIR không tồn tại: $APT_DEB_DIR" >&2; exit 1; }
     cp "$APT_DEB_DIR"/*_amd64.deb "$tmp"/
 else
     log "⬇️  Tải .deb của GoTV ${VERSION} từ GitHub Releases…"
-    deadline=$(( $(date +%s) + WAIT_SECONDS ))
-    while :; do
-        rm -f "$tmp"/*.deb
-        # Cách 1: gh (đã xác thực) — tự khớp mọi revision, ví dụ -1, -2…
-        if command -v gh >/dev/null 2>&1 &&
-           gh release download "v${VERSION}" --repo isthaison/gotv \
-               --dir "$tmp" --pattern '*_amd64.deb' --clobber >/dev/null 2>&1; then
-            :
-        else
-            # Cách 2: URL trực tiếp (bản phát hành hiện dùng revision -1).
-            for f in "gotv_${VERSION}-1_amd64.deb" "gotv-fcitx5_${VERSION}-1_amd64.deb"; do
-                [[ -f "$tmp/$f" ]] || curl -fsSL --retry 2 -o "$tmp/$f" "$BASE_URL/$f" 2>/dev/null || true
-            done
-        fi
-        count=$(find "$tmp" -maxdepth 1 -name '*_amd64.deb' | wc -l)
-        [[ "$count" -ge 2 ]] && break
-        if (( $(date +%s) >= deadline )); then
-            echo "Hết thời gian chờ asset release v${VERSION} (cần gotv + gotv-fcitx5 .deb)." >&2
-            exit 1
-        fi
-        log "   … asset chưa sẵn sàng, thử lại sau 15s"
-        sleep 15
-    done
+    gotv_download_assets "$VERSION" '_amd64\.deb$' "$tmp" 2 "${APT_WAIT_SECONDS:-900}"
 fi
 
 mapfile -t debs < <(find "$tmp" -maxdepth 1 -name '*_amd64.deb' | sort)

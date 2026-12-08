@@ -6,6 +6,7 @@
 # Tùy chọn:
 #   --fcitx5        cài thêm adapter Fcitx5 (mặc định chỉ IBus)
 #   --apt-repo      thêm APT repository để tự cập nhật bằng apt (Debian/Ubuntu)
+#   --dnf-repo      thêm DNF repository để tự cập nhật bằng dnf (Fedora/RHEL)
 #   --version X.Y.Z cài đúng phiên bản (mặc định: bản mới nhất)
 #   --dry-run       chỉ in ra gói sẽ tải, không cài
 #   --yes           không hỏi xác nhận
@@ -15,9 +16,11 @@ set -euo pipefail
 REPO="isthaison/gotv"
 API="https://api.github.com/repos/${REPO}/releases"
 APT_REPO="${GOTV_APT_REPO:-https://isthaison.github.io/gotv/apt}"
+RPM_REPO="${GOTV_RPM_REPO:-https://isthaison.github.io/gotv/rpm}"
 
 WITH_FCITX5=0
 USE_APT_REPO=0
+USE_DNF_REPO=0
 DRY_RUN=0
 ASSUME_YES=0
 TAG="latest"
@@ -35,6 +38,7 @@ GoTV — cài đặt nhanh cho Linux (không cần build từ mã nguồn).
 Tùy chọn:
   --fcitx5        cài thêm adapter Fcitx5 (mặc định chỉ IBus)
   --apt-repo      thêm APT repository để tự cập nhật bằng apt (Debian/Ubuntu)
+  --dnf-repo      thêm DNF repository để tự cập nhật bằng dnf (Fedora/RHEL)
   --version X.Y.Z cài đúng phiên bản (mặc định: bản mới nhất)
   --dry-run       chỉ in ra gói sẽ tải, không cài
   --yes, -y       không hỏi xác nhận
@@ -46,6 +50,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --fcitx5) WITH_FCITX5=1 ;;
         --apt-repo) USE_APT_REPO=1 ;;
+        --dnf-repo) USE_DNF_REPO=1 ;;
         --dry-run) DRY_RUN=1 ;;
         --yes|-y) ASSUME_YES=1 ;;
         --version) shift; TAG="${1:?--version cần giá trị X.Y.Z}" ;;
@@ -83,10 +88,19 @@ else
     die "Không tìm thấy apt-get/dnf/yum. Hãy tải gói .deb hoặc .rpm thủ công từ https://github.com/${REPO}/releases/latest"
 fi
 
+if [[ "$USE_APT_REPO" == 1 && "$USE_DNF_REPO" == 1 ]]; then
+    die "Chọn một trong --apt-repo hoặc --dnf-repo."
+fi
 if [[ "$USE_APT_REPO" == 1 ]]; then
     [[ "$PKG" == deb ]] || die "--apt-repo chỉ dùng cho Debian/Ubuntu (apt-get)."
     [[ "$DEB_ARCH" == amd64 ]] || die "APT repository hiện chỉ có gói amd64; hãy cài trực tiếp không kèm --apt-repo."
     [[ "$TAG" == latest ]] || die "--apt-repo luôn cài bản mới nhất từ repository; bỏ --version."
+fi
+if [[ "$USE_DNF_REPO" == 1 ]]; then
+    [[ "$PKG" == rpm ]] || die "--dnf-repo chỉ dùng cho Fedora/RHEL (dnf)."
+    need_cmd dnf || die "--dnf-repo cần dnf (Fedora/RHEL/CentOS Stream)."
+    [[ "$RPM_ARCH" == x86_64 ]] || die "DNF repository hiện chỉ có gói x86_64; hãy cài trực tiếp không kèm --dnf-repo."
+    [[ "$TAG" == latest ]] || die "--dnf-repo luôn cài bản mới nhất từ repository; bỏ --version."
 fi
 
 # --- lấy metadata release ---
@@ -137,6 +151,14 @@ if [[ "$DRY_RUN" == 1 ]]; then
             log "  4. sudo apt-get install -y gotv gotv-fcitx5"
         else
             log "  4. sudo apt-get install -y gotv"
+        fi
+    elif [[ "$USE_DNF_REPO" == 1 ]]; then
+        log "  1. sudo rpm --import ${RPM_REPO}/RPM-GPG-KEY-gotv"
+        log "  2. curl -fsSL ${RPM_REPO}/gotv.repo | sudo tee /etc/yum.repos.d/gotv.repo"
+        if [[ "$WITH_FCITX5" == 1 ]]; then
+            log "  3. sudo dnf install -y gotv gotv-fcitx5"
+        else
+            log "  3. sudo dnf install -y gotv"
         fi
     else
         log "$main_url"
@@ -222,6 +244,23 @@ if [[ "$USE_APT_REPO" == 1 ]]; then
     [[ "$WITH_FCITX5" == 1 ]] && pkgs+=(gotv-fcitx5)
     log "🔧 Đang cài đặt (có thể hỏi mật khẩu sudo)…"
     $SUDO apt-get install -y "${pkgs[@]}"
+    finish_install
+    exit 0
+fi
+
+if [[ "$USE_DNF_REPO" == 1 ]]; then
+    log "🔑 Đang thêm khóa ký GoTV…"
+    $SUDO rpm --import "${RPM_REPO}/RPM-GPG-KEY-gotv"
+    repofile="$tmpdir/gotv.repo"
+    if need_cmd curl; then curl -fsSL -o "$repofile" "${RPM_REPO}/gotv.repo"
+    else wget -qO "$repofile" "${RPM_REPO}/gotv.repo"
+    fi
+    $SUDO install -m 0644 "$repofile" /etc/yum.repos.d/gotv.repo
+
+    pkgs=(gotv)
+    [[ "$WITH_FCITX5" == 1 ]] && pkgs+=(gotv-fcitx5)
+    log "🔧 Đang cài đặt (có thể hỏi mật khẩu sudo)…"
+    $SUDO dnf install -y "${pkgs[@]}"
     finish_install
     exit 0
 fi
