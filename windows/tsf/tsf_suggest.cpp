@@ -978,24 +978,13 @@ static HRESULT commit_candidate(CGtvTextService *service, ITfContext *pic,
         engine_set_raw(eng, text);
         gchar *buf = gtv_engine_buffer(eng);
         if (buf && *buf) {
-            glong wlen = 0;
-            wchar_t *w = (wchar_t *)g_utf8_to_utf16(buf, -1, NULL, &wlen, NULL);
-            if (w) {
-                hr = service->UpdateCompositionText(pic, w, (int)wlen);
-                g_free(w);
-            } else {
-                hr = E_FAIL;
-            }
+            hr = service->UpdateCompositionUtf8(pic, buf);
         } else {
             hr = service->EndComposition(pic, FALSE);
         }
         g_free(buf);
     } else {
-        glong wlen = 0;
-        wchar_t *w = (wchar_t *)g_utf8_to_utf16(text, -1, NULL, &wlen, NULL);
-        if (!w) return E_FAIL;
-        hr = service->UpdateCompositionText(pic, w, (int)wlen);
-        g_free(w);
+        hr = service->UpdateCompositionUtf8(pic, text);
         if (SUCCEEDED(hr)) hr = service->EndComposition(pic, TRUE);
         gtv_engine_reset(eng);
     }

@@ -917,6 +917,39 @@ static void test_app_dicts(void) {
     g_rmdir(tmp); g_free(tmp);
 }
 
+static void test_charset(void) {
+    gchar *u = gtv_charset_convert_utf8("Tiếng Việt Đẹp", GTV_CHARSET_UNICODE);
+    g_assert_cmpstr(u, ==, "Tiếng Việt Đẹp");
+    g_free(u);
+
+    /* VNI Windows: ế=e+0xE1, ệ=e+0xE4, Đ=0xD1, ẹ=e+0xEF */
+    gchar *vni = gtv_charset_convert_utf8("Tiếng Việt Đẹp", GTV_CHARSET_VNI);
+    g_assert_cmpstr(vni, ==, "Tie\xC3\xA1ng Vie\xC3\xA4t \xC3\x91" "e\xC3\xAFp");
+    g_free(vni);
+
+    /* TCVN3: ế=0xD5, ệ=0xD6, đ=0xAE */
+    gchar *tcvn = gtv_charset_convert_utf8("tiếng việt đ", GTV_CHARSET_TCVN3);
+    g_assert_cmpstr(tcvn, ==, "ti\xC3\x95ng vi\xC3\x96t \xC2\xAE");
+    g_free(tcvn);
+
+    gchar *viqr = gtv_charset_convert_utf8("Tiếng Việt Đẹp", GTV_CHARSET_VIQR);
+    g_assert_cmpstr(viqr, ==, "Tie^'ng Vie^.t DDe.p");
+    g_free(viqr);
+
+    gchar *tmp = g_dir_make_tmp("gotv-charset-cfg-XXXXXX", NULL);
+    g_assert_nonnull(tmp);
+    GtvConfig cfg = {.mode = GTV_TELEX, .charset = GTV_CHARSET_VNI, .modern = TRUE,
+                     .ui_lang = GTV_LANG_VI, .ui_theme = GTV_THEME_DARK};
+    g_assert_true(gtv_config_save(&cfg, tmp, NULL));
+    GtvConfig loaded = {0};
+    gtv_config_load(&loaded, tmp);
+    g_assert_cmpint(loaded.charset, ==, GTV_CHARSET_VNI);
+    gtv_config_clear(&loaded);
+    gchar *cfg_path = g_build_filename(tmp, "config", NULL);
+    g_remove(cfg_path); g_free(cfg_path);
+    g_rmdir(tmp); g_free(tmp);
+}
+
 int main(int argc,char **argv) {
     /* Isolate user dirs: suggestions must come from shipped seeds only,
      * never from the developer's real ~/.config files. */
@@ -937,6 +970,7 @@ int main(int argc,char **argv) {
     g_test_add_func("/support/table-manage",test_table_manage);
     g_test_add_func("/support/learn",test_learn);
     g_test_add_func("/support/config-defaults",test_config_defaults);
+    g_test_add_func("/support/charset",test_charset);
     g_test_add_func("/algorithm/order-independence",test_order_independence);
     g_test_add_func("/algorithm/random-input",test_random_input);
     return g_test_run();

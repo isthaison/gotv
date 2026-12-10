@@ -204,6 +204,19 @@ static void overlay_file(GKeyFile *file, GtvConfig *config, gboolean input) {
         }
         read_bool(file, "input", "modern", &config->modern);
         read_bool(file, "input", "spellcheck", &config->spellcheck);
+        gchar *cs = g_key_file_get_string(file, "input", "charset", NULL);
+        if (cs) {
+            g_strstrip(cs);
+            if (!g_ascii_strcasecmp(cs, "tcvn3") || !g_ascii_strcasecmp(cs, "abc"))
+                config->charset = GTV_CHARSET_TCVN3;
+            else if (!g_ascii_strcasecmp(cs, "vni") || !g_ascii_strcasecmp(cs, "vni-windows"))
+                config->charset = GTV_CHARSET_VNI;
+            else if (!g_ascii_strcasecmp(cs, "viqr"))
+                config->charset = GTV_CHARSET_VIQR;
+            else
+                config->charset = GTV_CHARSET_UNICODE;
+            g_free(cs);
+        }
         gchar *lang = g_key_file_get_string(file, "general", "lang", NULL);
         if (!lang) lang = g_key_file_get_string(file, "ui", "lang", NULL);
         if (!lang) lang = g_key_file_get_string(file, "input", "lang", NULL);
@@ -237,7 +250,8 @@ static void overlay_path(GtvConfig *config, const gchar *path, gboolean input) {
 void gtv_config_load(GtvConfig *config, const gchar *directory) {
     *config = (GtvConfig){.mode = GTV_TELEX, .switch_key = GTV_SWITCH_CTRL_SHIFT,
         .modern = TRUE, .spellcheck = FALSE, .suggest_enabled = TRUE,
-        .ui_lang = GTV_LANG_VI, .ui_theme = GTV_THEME_DARK};
+        .ui_lang = GTV_LANG_VI, .ui_theme = GTV_THEME_DARK,
+        .charset = GTV_CHARSET_UNICODE};
     g_strlcpy(config->dicts, "vi,tsql,c,csharp", sizeof(config->dicts));
     /* Shipped defaults first (data/config), then user files. */
     gchar *path = gtv_data_path("config");
@@ -265,7 +279,11 @@ gboolean gtv_config_save(const GtvConfig *config, const gchar *directory, GError
     g_key_file_set_string(file, "input", "switch_key", config->switch_key == GTV_SWITCH_ALT_Z ? "alt_z" : "ctrl_shift");
     g_key_file_set_boolean(file, "input", "modern", config->modern);
     g_key_file_set_boolean(file, "input", "spellcheck", config->spellcheck);
-    g_key_file_set_string(file, "input", "charset", "unicode");
+    const char *cs_str = "unicode";
+    if (config->charset == GTV_CHARSET_TCVN3) cs_str = "tcvn3";
+    else if (config->charset == GTV_CHARSET_VNI) cs_str = "vni";
+    else if (config->charset == GTV_CHARSET_VIQR) cs_str = "viqr";
+    g_key_file_set_string(file, "input", "charset", cs_str);
     g_key_file_set_boolean(file, "suggest", "enable", config->suggest_enabled);
     if (config->dicts[0]) {
         gtv_dict_set_langs(config->dicts);

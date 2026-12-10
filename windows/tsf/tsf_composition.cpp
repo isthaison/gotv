@@ -214,3 +214,18 @@ HRESULT CGtvTextService::EndComposition(ITfContext *pic, BOOL commit)
     pSession->Release();
     return SUCCEEDED(hr) ? hrSession : hr;
 }
+
+HRESULT CGtvTextService::UpdateCompositionUtf8(ITfContext *pic, const gchar *utf8)
+{
+    if (!utf8) return E_INVALIDARG;
+    GtvCharset cs = m_pEngine ? m_pEngine->charset : GTV_CHARSET_UNICODE;
+    gchar *converted = gtv_charset_convert_utf8(utf8, cs);
+    const gchar *out_u8 = converted ? converted : utf8;
+    glong wlen = 0;
+    wchar_t *wtext = (wchar_t *)g_utf8_to_utf16(out_u8, -1, NULL, &wlen, NULL);
+    g_free(converted);
+    if (!wtext) return E_FAIL;
+    HRESULT hr = UpdateCompositionText(pic, wtext, (int)wlen);
+    g_free(wtext);
+    return hr;
+}

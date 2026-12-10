@@ -62,6 +62,7 @@ public:
     // Internal composition helpers (Update/End create their own sessions;
     // compositions always start with initial text, never empty).
     HRESULT UpdateCompositionText(ITfContext *pic, const wchar_t *text, int len);
+    HRESULT UpdateCompositionUtf8(ITfContext *pic, const gchar *utf8);
     HRESULT EndComposition(ITfContext *pic, BOOL commit);
     BOOL IsComposing() const { return m_pComposition != NULL; }
 

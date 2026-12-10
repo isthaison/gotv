@@ -27,6 +27,7 @@ GtvEngine *gtv_engine_new(const GtvConfig *config) {
     engine->mode = config->mode;
     engine->modern = config->modern;
     engine->spellcheck = config->spellcheck;
+    engine->charset = config->charset;
     engine->buffer = g_array_new(FALSE, FALSE, sizeof(gunichar));
     return engine;
 }

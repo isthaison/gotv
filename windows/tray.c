@@ -143,6 +143,17 @@ void gtv_tray_show_menu(HWND hwnd) {
     UINT vni_flag = (g_app.config.mode == GTV_VNI) ? MF_CHECKED : MF_UNCHECKED;
     gtv_win_menu_add_utf8(hmenu, gtv_i18n("Kiểu gõ Telex", "Telex mode"), telex_flag, ID_TRAY_MODE_TELEX);
     gtv_win_menu_add_utf8(hmenu, gtv_i18n("Kiểu gõ VNI", "VNI mode"), vni_flag, ID_TRAY_MODE_VNI);
+
+    HMENU hcs = CreatePopupMenu();
+    gtv_win_menu_add_utf8(hcs, "Unicode", g_app.config.charset == GTV_CHARSET_UNICODE ? MF_CHECKED : MF_UNCHECKED, ID_TRAY_CHARSET_UNICODE);
+    gtv_win_menu_add_utf8(hcs, "TCVN3 (ABC)", g_app.config.charset == GTV_CHARSET_TCVN3 ? MF_CHECKED : MF_UNCHECKED, ID_TRAY_CHARSET_TCVN3);
+    gtv_win_menu_add_utf8(hcs, "VNI Windows", g_app.config.charset == GTV_CHARSET_VNI ? MF_CHECKED : MF_UNCHECKED, ID_TRAY_CHARSET_VNI);
+    gtv_win_menu_add_utf8(hcs, "VIQR", g_app.config.charset == GTV_CHARSET_VIQR ? MF_CHECKED : MF_UNCHECKED, ID_TRAY_CHARSET_VIQR);
+    {
+        gunichar2 *wsub = g_utf8_to_utf16(gtv_i18n("Bảng mã", "Charset"), -1, NULL, NULL, NULL);
+        AppendMenuW(hmenu, MF_POPUP, (UINT_PTR)hcs, wsub ? (LPCWSTR)wsub : L"Charset");
+        g_free(wsub);
+    }
     gtv_win_menu_add_utf8(hmenu, NULL, MF_SEPARATOR, 0);
 
     gtv_win_menu_add_utf8(hmenu, gtv_i18n("Cài đặt GoTV...", "GoTV Settings..."), 0, ID_TRAY_SETTINGS);
@@ -197,6 +208,26 @@ void gtv_tray_show_menu(HWND hwnd) {
             break;
         case ID_TRAY_MODE_VNI:
             gtv_app_set_input_method(GTV_VNI);
+            break;
+        case ID_TRAY_CHARSET_UNICODE:
+            g_app.config.charset = GTV_CHARSET_UNICODE;
+            gtv_app_save_config();
+            gtv_tray_update_icon();
+            break;
+        case ID_TRAY_CHARSET_TCVN3:
+            g_app.config.charset = GTV_CHARSET_TCVN3;
+            gtv_app_save_config();
+            gtv_tray_update_icon();
+            break;
+        case ID_TRAY_CHARSET_VNI:
+            g_app.config.charset = GTV_CHARSET_VNI;
+            gtv_app_save_config();
+            gtv_tray_update_icon();
+            break;
+        case ID_TRAY_CHARSET_VIQR:
+            g_app.config.charset = GTV_CHARSET_VIQR;
+            gtv_app_save_config();
+            gtv_tray_update_icon();
             break;
         case ID_TRAY_SPELLCHECK:
             g_app.config.spellcheck = !g_app.config.spellcheck;

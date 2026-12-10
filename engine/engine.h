@@ -10,21 +10,30 @@ typedef enum { GTV_TELEX, GTV_VNI } GtvMode;
 typedef enum { GTV_SWITCH_CTRL_SHIFT = 0, GTV_SWITCH_ALT_Z = 1 } GtvSwitchKey;
 typedef enum { GTV_LANG_VI = 0, GTV_LANG_EN = 1 } GtvUiLang;
 typedef enum { GTV_THEME_DARK = 0, GTV_THEME_LIGHT = 1 } GtvUiTheme;
+typedef enum {
+    GTV_CHARSET_UNICODE = 0,
+    GTV_CHARSET_TCVN3 = 1,
+    GTV_CHARSET_VNI = 2,
+    GTV_CHARSET_VIQR = 3
+} GtvCharset;
 typedef struct {
     GtvMode mode;
     GtvSwitchKey switch_key;
     gboolean modern, spellcheck, suggest_enabled;
     GtvUiLang ui_lang;
     GtvUiTheme ui_theme;
+    GtvCharset charset;
     gchar dicts[128];
 } GtvConfig;
 typedef struct {
     GtvMode mode;
     gboolean modern, spellcheck;
+    GtvCharset charset;
     GArray *buffer;
 } GtvEngine;
 
 void gtv_init(void);
+gchar *gtv_charset_convert_utf8(const gchar *utf8, GtvCharset charset);
 gchar *gtv_transform(const gchar *input, GtvMode mode, gboolean modern);
 GtvEngine *gtv_engine_new(const GtvConfig *config);
 void gtv_engine_free(GtvEngine *engine);

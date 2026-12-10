@@ -95,4 +95,153 @@ gint get_tone(gunichar c){ CharInfo *i=get_info(c); return i?i->tone:TONE_NONE; 
 gint get_diac(gunichar c){ CharInfo *i=get_info(c); return i?i->diacritic:DIAC_NONE; }
 gunichar bare_lower(gunichar c){ CharInfo *i=get_info(c); if(i) return i->bare; return to_lower_g(c); }
 
+static int charset_group_idx(gunichar bare, int dia) {
+    switch (bare) {
+        case 'a':
+            if (dia == DIAC_NONE) return 0;
+            if (dia == DIAC_BREVE) return 1;
+            if (dia == DIAC_CIRCUMFLEX) return 2;
+            break;
+        case 'e':
+            if (dia == DIAC_NONE) return 3;
+            if (dia == DIAC_CIRCUMFLEX) return 4;
+            break;
+        case 'i':
+            if (dia == DIAC_NONE) return 5;
+            break;
+        case 'o':
+            if (dia == DIAC_NONE) return 6;
+            if (dia == DIAC_CIRCUMFLEX) return 7;
+            if (dia == DIAC_HORN) return 8;
+            break;
+        case 'u':
+            if (dia == DIAC_NONE) return 9;
+            if (dia == DIAC_HORN) return 10;
+            break;
+        case 'y':
+            if (dia == DIAC_NONE) return 11;
+            break;
+        default:
+            break;
+    }
+    return -1;
+}
+
+/* Tone order in engine: 0=none, 1=sac, 2=huyen, 3=hoi, 4=nga, 5=nang */
+static void append_vni(GString *out, gunichar ch) {
+    CharInfo *info = get_info(ch);
+    if (!info) { g_string_append_unichar(out, ch); return; }
+    if (info->bare == 'd') {
+        if (info->diacritic == DIAC_STROKE)
+            g_string_append_unichar(out, info->is_upper ? 0x00D1 : 0x00F1);
+        else
+            g_string_append_unichar(out, ch);
+        return;
+    }
+    int t = info->tone;
+    gboolean up = info->is_upper;
+    if (info->bare == 'i' && info->diacritic == DIAC_NONE) {
+        static const guint16 i_lo[6] = { 'i', 0x00ED, 0x00EC, 0x00E6, 0x00F3, 0x00F2 };
+        static const guint16 i_up[6] = { 'I', 0x00CD, 0x00CC, 0x00C6, 0x00D3, 0x00D2 };
+        g_string_append_unichar(out, up ? i_up[t] : i_lo[t]);
+        return;
+    }
+    if (info->bare == 'y' && info->diacritic == DIAC_NONE && t == TONE_NANG) {
+        g_string_append_unichar(out, up ? 0x00CE : 0x00EE);
+        return;
+    }
+    static const guint16 tone_lo[6] = { 0, 0x00F9, 0x00F8, 0x00FB, 0x00F5, 0x00EF };
+    static const guint16 tone_up[6] = { 0, 0x00D9, 0x00D8, 0x00DB, 0x00D5, 0x00CF };
+    static const guint16 circ_lo[6] = { 0x00E2, 0x00E1, 0x00E0, 0x00E5, 0x00E3, 0x00E4 };
+    static const guint16 circ_up[6] = { 0x00C2, 0x00C1, 0x00C0, 0x00C5, 0x00C3, 0x00C4 };
+    static const guint16 brev_lo[6] = { 0x00EA, 0x00E9, 0x00E8, 0x00FA, 0x00FC, 0x00EB };
+    static const guint16 brev_up[6] = { 0x00CA, 0x00C9, 0x00C8, 0x00DA, 0x00DC, 0x00CB };
+
+    gunichar base = up ? (gunichar)g_ascii_toupper((gchar)info->bare) : info->bare;
+    if (info->diacritic == DIAC_HORN) {
+        base = (info->bare == 'o') ? (up ? 0x00D4 : 0x00F4) : (up ? 0x00D6 : 0x00F6);
+        g_string_append_unichar(out, base);
+        if (t > 0) g_string_append_unichar(out, up ? tone_up[t] : tone_lo[t]);
+    } else if (info->diacritic == DIAC_CIRCUMFLEX) {
+        g_string_append_unichar(out, base);
+        g_string_append_unichar(out, up ? circ_up[t] : circ_lo[t]);
+    } else if (info->diacritic == DIAC_BREVE) {
+        g_string_append_unichar(out, base);
+        g_string_append_unichar(out, up ? brev_up[t] : brev_lo[t]);
+    } else {
+        g_string_append_unichar(out, base);
+        if (t > 0) g_string_append_unichar(out, up ? tone_up[t] : tone_lo[t]);
+    }
+}
+
+static void append_tcvn3(GString *out, gunichar ch) {
+    CharInfo *info = get_info(ch);
+    if (!info) { g_string_append_unichar(out, ch); return; }
+    if (info->bare == 'd') {
+        if (info->diacritic == DIAC_STROKE)
+            g_string_append_unichar(out, info->is_upper ? 0x00A7 : 0x00AE);
+        else
+            g_string_append_unichar(out, ch);
+        return;
+    }
+    int gi = charset_group_idx(info->bare, info->diacritic);
+    if (gi < 0) { g_string_append_unichar(out, ch); return; }
+    if (info->is_upper && info->tone == TONE_NONE) {
+        static const guint16 up_plain[12] = {
+            'A', 0x00A1, 0x00A2, 'E', 0x00A3, 'I', 'O', 0x00A4, 0x00A5, 'U', 0x00A6, 'Y'
+        };
+        g_string_append_unichar(out, up_plain[gi]);
+        return;
+    }
+    /* TCVN3 lowercase table: 12 vowel groups x 6 tones (none, sac, huyen, hoi, nga, nang) */
+    static const guint16 lo_tbl[12][6] = {
+        { 'a',    0x00B8, 0x00B5, 0x00B6, 0x00B7, 0x00B9 }, /* a */
+        { 0x00A8, 0x00BE, 0x00BB, 0x00BC, 0x00BD, 0x00C6 }, /* ă */
+        { 0x00A9, 0x00CA, 0x00C7, 0x00C8, 0x00C9, 0x00CB }, /* â */
+        { 'e',    0x00D0, 0x00CC, 0x00CE, 0x00CF, 0x00D1 }, /* e */
+        { 0x00AA, 0x00D5, 0x00D2, 0x00D3, 0x00D4, 0x00D6 }, /* ê */
+        { 'i',    0x00DD, 0x00D7, 0x00D8, 0x00DC, 0x00DE }, /* i */
+        { 'o',    0x00E3, 0x00DF, 0x00E1, 0x00E2, 0x00E4 }, /* o */
+        { 0x00AB, 0x00E8, 0x00E5, 0x00E6, 0x00E7, 0x00E9 }, /* ô */
+        { 0x00AC, 0x00ED, 0x00EA, 0x00EB, 0x00EC, 0x00EE }, /* ơ */
+        { 'u',    0x00F3, 0x00EF, 0x00F1, 0x00F2, 0x00F4 }, /* u */
+        { 0x00AD, 0x00F8, 0x00F5, 0x00F6, 0x00F7, 0x00F9 }, /* ư */
+        { 'y',    0x00FD, 0x00FA, 0x00FB, 0x00FC, 0x00FE }  /* y */
+    };
+    g_string_append_unichar(out, lo_tbl[gi][info->tone]);
+}
+
+static void append_viqr(GString *out, gunichar ch) {
+    CharInfo *info = get_info(ch);
+    if (!info) { g_string_append_unichar(out, ch); return; }
+    if (info->bare == 'd') {
+        if (info->diacritic == DIAC_STROKE)
+            g_string_append(out, info->is_upper ? "DD" : "dd");
+        else
+            g_string_append_unichar(out, ch);
+        return;
+    }
+    g_string_append_c(out, info->is_upper ? g_ascii_toupper((gchar)info->bare) : (gchar)info->bare);
+    if (info->diacritic == DIAC_CIRCUMFLEX) g_string_append_c(out, '^');
+    else if (info->diacritic == DIAC_BREVE) g_string_append_c(out, '(');
+    else if (info->diacritic == DIAC_HORN) g_string_append_c(out, '+');
+    static const char tone_ch[6] = { 0, '\'', '`', '?', '~', '.' };
+    if (info->tone > 0 && info->tone < 6) g_string_append_c(out, tone_ch[info->tone]);
+}
+
+gchar *gtv_charset_convert_utf8(const gchar *utf8, GtvCharset charset) {
+    if (!utf8) return NULL;
+    if (charset == GTV_CHARSET_UNICODE) return g_strdup(utf8);
+    init_charset();
+    GString *out = g_string_sized_new(strlen(utf8) * 2 + 1);
+    for (const gchar *p = utf8; *p; p = g_utf8_next_char(p)) {
+        gunichar ch = g_utf8_get_char(p);
+        if (charset == GTV_CHARSET_VNI) append_vni(out, ch);
+        else if (charset == GTV_CHARSET_TCVN3) append_tcvn3(out, ch);
+        else if (charset == GTV_CHARSET_VIQR) append_viqr(out, ch);
+        else g_string_append_unichar(out, ch);
+    }
+    return g_string_free(out, FALSE);
+}
+
 /* Phonology: find tone position */

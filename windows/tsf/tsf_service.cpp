@@ -76,6 +76,7 @@ void CGtvTextService::ReloadConfig()
         m_pEngine->mode = cfg.mode;
         m_pEngine->modern = cfg.modern;
         m_pEngine->spellcheck = cfg.spellcheck;
+        m_pEngine->charset = cfg.charset;
     } else {
         m_pEngine = gtv_engine_new(&cfg);
     }

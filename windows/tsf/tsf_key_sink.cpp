@@ -65,20 +65,15 @@ static int key_to_unicode(WPARAM wParam, LPARAM lParam, WCHAR *wchars, int cch) 
         key_state, wchars, cch, 0, us_layout());
 }
 
-static HRESULT UpdateCompositionUtf8(CGtvTextService *service, ITfContext *pic, const gchar *utf8) {
-    glong wlen = 0;
-    wchar_t *wtext = (wchar_t*)g_utf8_to_utf16(utf8, -1, NULL, &wlen, NULL);
-    if (!wtext) return E_FAIL;
-    HRESULT hr = service->UpdateCompositionText(pic, wtext, (int)wlen);
-    g_free(wtext);
-    return hr;
+static HRESULT UpdateCompUtf8(CGtvTextService *service, ITfContext *pic, const gchar *utf8) {
+    return service ? service->UpdateCompositionUtf8(pic, utf8) : E_INVALIDARG;
 }
 
 static HRESULT CommitLiteralChar(CGtvTextService *service, ITfContext *pic, gunichar ch) {
     gunichar chars[2] = { ch, 0 };
     gchar *utf8 = g_ucs4_to_utf8(chars, 1, NULL, NULL, NULL);
     if (!utf8) return E_FAIL;
-    HRESULT hr = UpdateCompositionUtf8(service, pic, utf8);
+    HRESULT hr = UpdateCompUtf8(service, pic, utf8);
     g_free(utf8);
     if (SUCCEEDED(hr)) hr = service->EndComposition(pic, TRUE);
     return hr;
@@ -99,7 +94,7 @@ static void UpdateEngineBuffer(CGtvTextService *service, ITfContext *pic,
                                GtvEngine *engine, gboolean end_when_empty) {
     gchar *buf = gtv_engine_buffer(engine);
     if (buf && *buf)
-        UpdateCompositionUtf8(service, pic, buf);
+        UpdateCompUtf8(service, pic, buf);
     else if (end_when_empty)
         service->EndComposition(pic, FALSE);
     g_free(buf);
@@ -216,7 +211,7 @@ STDMETHODIMP CGtvTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
         if (IsComposing()) {
             gchar *commit = gtv_engine_process(m_pEngine, '\n', NULL);
             if (commit) {
-                UpdateCompositionUtf8(this, pic, commit);
+                UpdateCompUtf8(this, pic, commit);
                 NotifyWordFromCommit(commit);
                 g_free(commit);
             }
@@ -235,7 +230,7 @@ STDMETHODIMP CGtvTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
             guint bs = 0;
             gchar *macro = gtv_engine_process(m_pEngine, '\t', &bs);
             if (macro) {
-                UpdateCompositionUtf8(this, pic, macro);
+                UpdateCompUtf8(this, pic, macro);
                 EndComposition(pic, TRUE);
                 NotifyWordFromCommit(macro);
                 g_free(macro);
@@ -273,7 +268,7 @@ STDMETHODIMP CGtvTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
             if (!buf || !*buf) {
                 EndComposition(pic, FALSE);
             } else {
-                UpdateCompositionUtf8(this, pic, buf);
+                UpdateCompUtf8(this, pic, buf);
             }
             g_free(buf);
             gtv_suggest_on_key(this, pic);
@@ -311,7 +306,7 @@ STDMETHODIMP CGtvTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
     guint bs = 0;
     gchar *commit = gtv_engine_process(m_pEngine, ch, &bs);
     if (commit) {
-        UpdateCompositionUtf8(this, pic, commit);
+        UpdateCompUtf8(this, pic, commit);
         EndComposition(pic, TRUE);
         NotifyWordFromCommit(commit);
         g_free(commit);

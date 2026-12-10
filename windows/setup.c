@@ -280,6 +280,7 @@ enum {
     HIT_AD_PICK_SEARCH = 222,
     HIT_AD_PICK_CLEAR = 223,
     HIT_AD_PICK_SCROLLBAR = 224,
+    HIT_BTN_CHARSET_BASE = 230, /* + 0..3 (Unicode, TCVN3, VNI, VIQR) */
     HIT_TOGGLE_DICT_BASE = 300, /* + 0..4 */
     HIT_AD_DICT_BASE = 320,     /* + 0..4 */
     HIT_AD_RULE_BASE = 400,     /* + 0..N */
@@ -931,6 +932,25 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         RECT sw4 = { c4.right - sc(16, dpi) - tw, c4.top + (card_h2 - th) / 2, c4.right - sc(16, dpi), c4.top + (card_h2 + th) / 2 };
         draw_toggle(g, pal, sw4, g_app.config.spellcheck, s_sw.hover_id == HIT_TOGGLE_SPELL, TRUE);
         push_hit(sw4, HIT_TOGGLE_SPELL, TRUE);
+        cy += card_h2 + gap;
+
+        /* Card 5: Bảng mã (Unicode / TCVN3 / VNI Windows / VIQR) */
+        int cs_h = sc(78, dpi);
+        fill_round_rect(g, (REAL)cx, (REAL)cy, (REAL)cwid, (REAL)cs_h, (REAL)sc(10, dpi), pal->card, pal->card_border);
+        RECT cs_lbl = { cx + sc(16, dpi), cy + sc(10, dpi), cx + cwid - sc(16, dpi), cy + sc(30, dpi) };
+        draw_text_u8(mem, tr("Bảng mã xuất ký tự", "Output charset"), &cs_lbl, pal->text_primary, f_card, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        static const struct { GtvCharset cs; const char *lbl; } cs_opts[] = {
+            { GTV_CHARSET_UNICODE, "Unicode" },
+            { GTV_CHARSET_TCVN3,   "TCVN3 (ABC)" },
+            { GTV_CHARSET_VNI,     "VNI Windows" },
+            { GTV_CHARSET_VIQR,    "VIQR" },
+        };
+        int cbx = cx + sc(16, dpi), cby = cy + sc(38, dpi), cbw = sc(104, dpi), cbh = sc(26, dpi), cbg = sc(8, dpi);
+        for (int i = 0; i < (int)G_N_ELEMENTS(cs_opts); i++) {
+            RECT brc = { cbx + i * (cbw + cbg), cby, cbx + i * (cbw + cbg) + cbw, cby + cbh };
+            draw_button(g, mem, pal, brc, cs_opts[i].lbl, HIT_BTN_CHARSET_BASE + i,
+                        g_app.config.charset == cs_opts[i].cs, TRUE, f_sub, dpi);
+        }
 
     } else if (s_sw.active_tab == NAV_DICTS && s_sw.app_dicts_mode) {
         int back_w = sc(104, dpi), bh = sc(28, dpi);
@@ -1247,6 +1267,11 @@ static void handle_hit(HWND hwnd, int id) {
         s_sw.ad_sel_rule = -1;
         ad_close_picker(hwnd);
         InvalidateRect(hwnd, NULL, FALSE);
+        return;
+    }
+    if (id >= HIT_BTN_CHARSET_BASE && id < HIT_BTN_CHARSET_BASE + 4) {
+        g_app.config.charset = (GtvCharset)(id - HIT_BTN_CHARSET_BASE);
+        save_and_refresh(hwnd);
         return;
     }
     if (id >= HIT_NAV_BASE && id < HIT_NAV_BASE + NAV_COUNT) {
