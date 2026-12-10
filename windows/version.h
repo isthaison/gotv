@@ -3,7 +3,7 @@
 
 /* Current Windows build version. Bump together with windows/resource.rc
  * (FILEVERSION/FileVersion/ProductVersion) and ibus/gotv.xml.
- * Tags like v0.9.34 are compared against this by the self-updater. */
-#define GTV_VERSION "0.9.34"
+ * Tags like v0.9.35 are compared against this by the self-updater. */
+#define GTV_VERSION "0.9.35"
 
 #endif /* GTV_VERSION_H */

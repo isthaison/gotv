@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.35" date="2026-12-10">
+      <description>
+        <p>Phát hành 0.9.35.</p>
+      </description>
+    </release>
     <release version="0.9.34" date="2026-11-28">
       <description>
         <p>Fix dark theme in tray data dialog.</p>
