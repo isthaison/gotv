@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { HomePage } from './pages/HomePage';
 import { FaqIndexPage } from './pages/FaqIndexPage';
 import { FaqDetailPage } from './pages/FaqDetailPage';
+import { FontConverterPage } from './pages/FontConverterPage';
 import { FAQ_ITEMS } from './data/faqData';
 import './index.css';
 
@@ -28,7 +29,9 @@ if (rootElement) {
 
   let page = <HomePage basePath={basePath} />;
 
-  if (pathname.includes('/faq/')) {
+  if (pathname.includes('/font-converter/')) {
+    page = <FontConverterPage basePath={basePath} />;
+  } else if (pathname.includes('/faq/')) {
     const matchedFaq = FAQ_ITEMS.find((f) => pathname.includes(f.slug));
     if (matchedFaq) {
       page = <FaqDetailPage faq={matchedFaq} basePath={basePath} />;

@@ -15,10 +15,13 @@ typedef unsigned int guint;
 typedef long glong;
 typedef unsigned long gulong;
 typedef int gboolean;
+typedef uint16_t guint16;
+typedef uint32_t guint32;
 typedef uint32_t gunichar;
 typedef void* gpointer;
 typedef const void* gconstpointer;
 typedef size_t gsize;
+typedef ptrdiff_t gssize;
 
 typedef struct _GError GError;
 struct _GError {
@@ -35,14 +38,18 @@ struct _GString {
 };
 
 typedef struct _GPtrArray GPtrArray;
+typedef void (*GDestroyNotify)(gpointer data);
 struct _GPtrArray {
     gpointer *pdata;
     guint len;
+    guint capacity;
+    GDestroyNotify free_func;
 };
-void g_ptr_array_add(GPtrArray *array, gpointer data);
 typedef struct _GCancellable GCancellable;
 typedef void (*GAsyncReadyCallback)(void *source_object, void *res, void *user_data);
 typedef struct _GAsyncResult GAsyncResult;
+
+typedef gint (*GCompareFunc)(gconstpointer a, gconstpointer b);
 
 #define TRUE 1
 #define FALSE 0
@@ -51,10 +58,17 @@ typedef struct _GAsyncResult GAsyncResult;
 #define G_N_ELEMENTS(arr) (sizeof(arr) / sizeof((arr)[0]))
 #define GUINT_TO_POINTER(u) ((gpointer)(uintptr_t)(u))
 #define GPOINTER_TO_UINT(p) ((guint)(uintptr_t)(p))
+#define g_ptr_array_index(a, i) ((a)->pdata[(i)])
+#define G_MAXUINT32 UINT32_MAX
 
 void *g_malloc(size_t size);
 void *g_malloc0(size_t size);
 void g_free(void *ptr);
+GPtrArray *g_ptr_array_new(void);
+GPtrArray *g_ptr_array_new_with_free_func(GDestroyNotify free_func);
+void g_ptr_array_add(GPtrArray *array, gpointer data);
+void g_ptr_array_sort(GPtrArray *array, GCompareFunc compare);
+void g_ptr_array_unref(GPtrArray *array);
 
 #define g_new(type, n) ((type*)g_malloc(sizeof(type)*(n)))
 #define g_new0(type, n) ((type*)g_malloc0(sizeof(type)*(n)))
@@ -91,9 +105,12 @@ void g_array_set_size(GArray *array, guint length);
 void g_array_unref(GArray *array);
 
 typedef struct GHashTable GHashTable;
+typedef struct {
+    GHashTable *table;
+    guint index;
+} GHashTableIter;
 typedef guint (*GHashFunc)(gconstpointer key);
 typedef gboolean (*GEqualFunc)(gconstpointer a, gconstpointer b);
-typedef void (*GDestroyNotify)(gpointer data);
 
 GHashTable *g_hash_table_new(GHashFunc hash_func, GEqualFunc key_equal_func);
 GHashTable *g_hash_table_new_full(GHashFunc hash_func, GEqualFunc key_equal_func, GDestroyNotify key_destroy_func, GDestroyNotify value_destroy_func);
@@ -103,9 +120,23 @@ guint g_direct_hash(gconstpointer v);
 gboolean g_direct_equal(gconstpointer v1, gconstpointer v2);
 guint g_str_hash(gconstpointer v);
 gboolean g_str_equal(gconstpointer v1, gconstpointer v2);
+gboolean g_hash_table_contains(GHashTable *hash_table, gconstpointer key);
+gboolean g_hash_table_add(GHashTable *hash_table, gpointer key);
+void g_hash_table_iter_init(GHashTableIter *iter, GHashTable *hash_table);
+gboolean g_hash_table_iter_next(GHashTableIter *iter, gpointer *key, gpointer *value);
 
 gchar *g_strdup(const gchar *str);
 gchar *g_strdup_printf(const gchar *format, ...);
+gint g_strcmp0(const gchar *a, const gchar *b);
+gboolean g_str_has_prefix(const gchar *string, const gchar *prefix);
+guint g_unichar_to_utf8(gunichar value, gchar *out);
+GString *g_string_sized_new(gsize default_size);
+GString *g_string_append(GString *string, const gchar *value);
+GString *g_string_append_len(GString *string, const gchar *value, gssize length);
+GString *g_string_append_c(GString *string, gchar value);
+GString *g_string_append_unichar(GString *string, gunichar value);
+gchar *g_string_free(GString *string, gboolean free_segment);
+gchar g_ascii_toupper(gchar value);
 
 /* Dummy once init for wasm single thread */
 #define g_once_init_enter(location) (*(location) == 0)

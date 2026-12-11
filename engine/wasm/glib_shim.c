@@ -29,8 +29,47 @@ void g_free(void *ptr) {
     (void)ptr;
 }
 
+GPtrArray *g_ptr_array_new_with_free_func(GDestroyNotify free_func) {
+    GPtrArray *array = g_new0(GPtrArray, 1);
+    if (array) array->free_func = free_func;
+    return array;
+}
+
+GPtrArray *g_ptr_array_new(void) {
+    return g_ptr_array_new_with_free_func(NULL);
+}
+
 void g_ptr_array_add(GPtrArray *array, gpointer data) {
-    (void)array; (void)data;
+    if (!array) return;
+    if (array->len == array->capacity) {
+        guint capacity = array->capacity ? array->capacity * 2 : 8;
+        gpointer *items = g_new(gpointer, capacity);
+        if (!items) return;
+        for (guint i = 0; i < array->len; ++i) items[i] = array->pdata[i];
+        array->pdata = items;
+        array->capacity = capacity;
+    }
+    array->pdata[array->len++] = data;
+}
+
+void g_ptr_array_sort(GPtrArray *array, GCompareFunc compare) {
+    if (!array || !compare) return;
+    for (guint i = 1; i < array->len; ++i) {
+        guint j = i;
+        while (j && compare(&array->pdata[j - 1], &array->pdata[j]) > 0) {
+            gpointer value = array->pdata[j - 1];
+            array->pdata[j - 1] = array->pdata[j];
+            array->pdata[j] = value;
+            --j;
+        }
+    }
+}
+
+void g_ptr_array_unref(GPtrArray *array) {
+    if (!array) return;
+    if (array->free_func)
+        for (guint i = 0; i < array->len; ++i)
+            array->free_func(array->pdata[i]);
 }
 
 /* String helpers */
@@ -244,6 +283,99 @@ gboolean g_unichar_isalpha(gunichar c) {
     return FALSE;
 }
 
+guint g_unichar_to_utf8(gunichar c, gchar *out) {
+    if (c < 0x80) {
+        out[0] = (gchar)c;
+        return 1;
+    }
+    if (c < 0x800) {
+        out[0] = (gchar)(0xC0 | (c >> 6));
+        out[1] = (gchar)(0x80 | (c & 0x3F));
+        return 2;
+    }
+    if (c < 0x10000) {
+        out[0] = (gchar)(0xE0 | (c >> 12));
+        out[1] = (gchar)(0x80 | ((c >> 6) & 0x3F));
+        out[2] = (gchar)(0x80 | (c & 0x3F));
+        return 3;
+    }
+    out[0] = (gchar)(0xF0 | (c >> 18));
+    out[1] = (gchar)(0x80 | ((c >> 12) & 0x3F));
+    out[2] = (gchar)(0x80 | ((c >> 6) & 0x3F));
+    out[3] = (gchar)(0x80 | (c & 0x3F));
+    return 4;
+}
+
+gint g_strcmp0(const gchar *a, const gchar *b) {
+    if (!a) return b ? -1 : 0;
+    if (!b) return 1;
+    while (*a && *a == *b) ++a, ++b;
+    return (unsigned char)*a - (unsigned char)*b;
+}
+
+gboolean g_str_has_prefix(const gchar *string, const gchar *prefix) {
+    if (!string || !prefix) return FALSE;
+    while (*prefix) {
+        if (*string++ != *prefix++) return FALSE;
+    }
+    return TRUE;
+}
+
+gchar g_ascii_toupper(gchar value) {
+    return value >= 'a' && value <= 'z' ? (gchar)(value - ('a' - 'A')) : value;
+}
+
+static gboolean g_string_reserve(GString *string, gsize needed) {
+    if (needed <= string->allocated_len) return TRUE;
+    gsize capacity = string->allocated_len ? string->allocated_len * 2 : 16;
+    while (capacity < needed) capacity *= 2;
+    gchar *data = g_new(gchar, capacity);
+    if (!data) return FALSE;
+    for (gsize i = 0; i < string->len; ++i) data[i] = string->str[i];
+    string->str = data;
+    string->allocated_len = capacity;
+    return TRUE;
+}
+
+GString *g_string_sized_new(gsize size) {
+    GString *string = g_new0(GString, 1);
+    if (!string) return NULL;
+    string->allocated_len = size + 1;
+    string->str = g_new(gchar, string->allocated_len);
+    if (!string->str) return NULL;
+    string->str[0] = '\0';
+    return string;
+}
+
+GString *g_string_append_len(GString *string, const gchar *value, gssize length) {
+    if (!string || !value) return string;
+    gsize count = length < 0 ? strlen(value) : (gsize)length;
+    if (!g_string_reserve(string, string->len + count + 1)) return string;
+    for (gsize i = 0; i < count; ++i) string->str[string->len + i] = value[i];
+    string->len += count;
+    string->str[string->len] = '\0';
+    return string;
+}
+
+GString *g_string_append(GString *string, const gchar *value) {
+    return g_string_append_len(string, value, -1);
+}
+
+GString *g_string_append_c(GString *string, gchar value) {
+    return g_string_append_len(string, &value, 1);
+}
+
+GString *g_string_append_unichar(GString *string, gunichar value) {
+    gchar bytes[4];
+    guint length = g_unichar_to_utf8(value, bytes);
+    return g_string_append_len(string, bytes, length);
+}
+
+gchar *g_string_free(GString *string, gboolean free_segment) {
+    if (!string) return NULL;
+    return free_segment ? NULL : string->str;
+}
+
 /* GArray implementation */
 GArray *g_array_new(gboolean zero_terminated, gboolean clear_, guint element_size) {
     (void)zero_terminated; (void)clear_; (void)element_size;
@@ -306,6 +438,44 @@ struct GHashTable {
     GEqualFunc equal_func;
     HashEntry entries[HASH_TABLE_SIZE];
 };
+
+gboolean g_hash_table_contains(GHashTable *table, gconstpointer key) {
+    guint h = table->hash_func ? table->hash_func(key) : (guint)(uintptr_t)key;
+    guint idx = h % HASH_TABLE_SIZE;
+    for (guint i = 0; i < HASH_TABLE_SIZE; ++i) {
+        guint slot = (idx + i) % HASH_TABLE_SIZE;
+        if (!table->entries[slot].used) return FALSE;
+        gboolean equal = table->equal_func
+            ? table->equal_func(table->entries[slot].key, key)
+            : table->entries[slot].key == key;
+        if (equal) return TRUE;
+    }
+    return FALSE;
+}
+
+gboolean g_hash_table_add(GHashTable *table, gpointer key) {
+    if (g_hash_table_contains(table, key)) return FALSE;
+    g_hash_table_insert(table, key, key);
+    return TRUE;
+}
+
+void g_hash_table_iter_init(GHashTableIter *iter, GHashTable *table) {
+    iter->table = table;
+    iter->index = 0;
+}
+
+gboolean g_hash_table_iter_next(GHashTableIter *iter, gpointer *key,
+                                gpointer *value) {
+    if (!iter || !iter->table) return FALSE;
+    while (iter->index < HASH_TABLE_SIZE) {
+        HashEntry *entry = &iter->table->entries[iter->index++];
+        if (!entry->used) continue;
+        if (key) *key = entry->key;
+        if (value) *value = entry->value;
+        return TRUE;
+    }
+    return FALSE;
+}
 
 GHashTable *g_hash_table_new(GHashFunc hash_func, GEqualFunc key_equal_func) {
     return g_hash_table_new_full(hash_func, key_equal_func, NULL, NULL);

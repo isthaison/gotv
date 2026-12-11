@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, ChevronRight, Download, HelpCircle, Menu, Terminal, X } from 'lucide-react';
+import { BookOpen, ChevronRight, Download, FileText, HelpCircle, Menu, Terminal, X } from 'lucide-react';
 import { GoTvAppIcon } from './BrandIcons';
 import { APP_VERSION } from '../version';
 
 interface NavbarProps {
   basePath?: string;
-  active?: 'home' | 'faq';
+  active?: 'home' | 'faq' | 'font-converter';
 }
 
 const GithubIcon = ({ className }: { className?: string }) => (
@@ -62,6 +62,12 @@ export const Navbar: React.FC<NavbarProps> = ({ basePath = '/gotv/', active = 'h
             className={`inline-flex items-center gap-1.5 transition whitespace-nowrap ${active === 'faq' ? 'text-red-700 font-bold' : 'hover:text-red-700'}`}
           >
             <HelpCircle className="w-4 h-4" /> FAQ
+          </a>
+          <a
+            href={`${basePath}font-converter/`}
+            className={`inline-flex items-center gap-1.5 transition whitespace-nowrap ${active === 'font-converter' ? 'text-red-700 font-bold' : 'hover:text-red-700'}`}
+          >
+            <FileText className="w-4 h-4" /> Chuyển font
           </a>
           <a 
             href="https://github.com/isthaison/gotv" 
@@ -148,6 +154,22 @@ export const Navbar: React.FC<NavbarProps> = ({ basePath = '/gotv/', active = 'h
               <span className="flex items-center gap-2.5">
                 <HelpCircle className="w-4 h-4 text-stone-500" />
                 <span>Câu hỏi thường gặp (FAQ)</span>
+              </span>
+              <ChevronRight className="w-4 h-4 text-stone-400" />
+            </a>
+
+            <a
+              href={`${basePath}font-converter/`}
+              onClick={() => setIsMenuOpen(false)}
+              className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition font-medium text-sm ${
+                active === 'font-converter'
+                  ? 'text-red-700 bg-red-50/80 font-bold'
+                  : 'text-stone-700 hover:text-red-700 hover:bg-red-50/70 active:bg-red-100'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <FileText className="w-4 h-4 text-stone-500" />
+                <span>Chuyển đổi font chữ</span>
               </span>
               <ChevronRight className="w-4 h-4 text-stone-400" />
             </a>

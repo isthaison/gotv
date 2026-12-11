@@ -1,4 +1,5 @@
 #include "setup.h"
+#include "charset_tool.h"
 #include "app.h"
 #include "data.h"
 #include "tray.h"
@@ -280,6 +281,7 @@ enum {
     HIT_AD_PICK_SEARCH = 222,
     HIT_AD_PICK_CLEAR = 223,
     HIT_AD_PICK_SCROLLBAR = 224,
+    HIT_BTN_CHARSET_TOOL = 225,
     HIT_BTN_CHARSET_BASE = 230, /* + 0..3 (Unicode, TCVN3, VNI, VIQR) */
     HIT_TOGGLE_DICT_BASE = 300, /* + 0..4 */
     HIT_AD_DICT_BASE = 320,     /* + 0..4 */
@@ -935,7 +937,7 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         cy += card_h2 + gap;
 
         /* Card 5: Bảng mã (Unicode / TCVN3 / VNI Windows / VIQR) */
-        int cs_h = sc(78, dpi);
+        int cs_h = sc(110, dpi);
         fill_round_rect(g, (REAL)cx, (REAL)cy, (REAL)cwid, (REAL)cs_h, (REAL)sc(10, dpi), pal->card, pal->card_border);
         RECT cs_lbl = { cx + sc(16, dpi), cy + sc(10, dpi), cx + cwid - sc(16, dpi), cy + sc(30, dpi) };
         draw_text_u8(mem, tr("Bảng mã xuất ký tự", "Output charset"), &cs_lbl, pal->text_primary, f_card, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -951,6 +953,10 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
             draw_button(g, mem, pal, brc, cs_opts[i].lbl, HIT_BTN_CHARSET_BASE + i,
                         g_app.config.charset == cs_opts[i].cs, TRUE, f_sub, dpi);
         }
+        RECT converter_rc = { cx + cwid - sc(16, dpi) - sc(150, dpi), cy + sc(76, dpi),
+                              cx + cwid - sc(16, dpi), cy + sc(104, dpi) };
+        draw_button(g, mem, pal, converter_rc, tr("Chuyển mã & Font...", "Convert & Fonts..."),
+                    HIT_BTN_CHARSET_TOOL, FALSE, TRUE, f_btn, dpi);
 
     } else if (s_sw.active_tab == NAV_DICTS && s_sw.app_dicts_mode) {
         int back_w = sc(104, dpi), bh = sc(28, dpi);
@@ -1405,6 +1411,9 @@ static void handle_hit(HWND hwnd, int id) {
             ad_close_picker(hwnd);
             s_sw.ad_pick_scroll = 0;
             InvalidateRect(hwnd, NULL, FALSE);
+            break;
+        case HIT_BTN_CHARSET_TOOL:
+            gtv_charset_tool_show(hwnd);
             break;
         case HIT_AD_BACK:
             s_sw.app_dicts_mode = FALSE;

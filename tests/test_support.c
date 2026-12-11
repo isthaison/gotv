@@ -925,16 +925,30 @@ static void test_charset(void) {
     /* VNI Windows: ế=e+0xE1, ệ=e+0xE4, Đ=0xD1, ẹ=e+0xEF */
     gchar *vni = gtv_charset_convert_utf8("Tiếng Việt Đẹp", GTV_CHARSET_VNI);
     g_assert_cmpstr(vni, ==, "Tie\xC3\xA1ng Vie\xC3\xA4t \xC3\x91" "e\xC3\xAFp");
-    g_free(vni);
 
     /* TCVN3: ế=0xD5, ệ=0xD6, đ=0xAE */
     gchar *tcvn = gtv_charset_convert_utf8("tiếng việt đ", GTV_CHARSET_TCVN3);
     g_assert_cmpstr(tcvn, ==, "ti\xC3\x95ng vi\xC3\x96t \xC2\xAE");
-    g_free(tcvn);
 
     gchar *viqr = gtv_charset_convert_utf8("Tiếng Việt Đẹp", GTV_CHARSET_VIQR);
     g_assert_cmpstr(viqr, ==, "Tie^'ng Vie^.t DDe.p");
+    gchar *from_vni = gtv_charset_convert_between_utf8(vni, GTV_CHARSET_VNI, GTV_CHARSET_UNICODE);
+    g_assert_cmpstr(from_vni, ==, "Tiếng Việt Đẹp");
+    gchar *between_legacy = gtv_charset_convert_between_utf8(vni, GTV_CHARSET_VNI, GTV_CHARSET_TCVN3);
+    gchar *expected_tcvn = gtv_charset_convert_utf8("Tiếng Việt Đẹp", GTV_CHARSET_TCVN3);
+    g_assert_cmpstr(between_legacy, ==, expected_tcvn);
+    gchar *from_tcvn = gtv_charset_convert_between_utf8(tcvn, GTV_CHARSET_TCVN3, GTV_CHARSET_UNICODE);
+    g_assert_cmpstr(from_tcvn, ==, "tiếng việt đ");
+    gchar *from_viqr = gtv_charset_convert_between_utf8(viqr, GTV_CHARSET_VIQR, GTV_CHARSET_UNICODE);
+    g_assert_cmpstr(from_viqr, ==, "Tiếng Việt Đẹp");
+    g_free(from_vni);
+    g_free(between_legacy);
+    g_free(expected_tcvn);
+    g_free(from_tcvn);
+    g_free(from_viqr);
     g_free(viqr);
+    g_free(vni);
+    g_free(tcvn);
 
     gchar *tmp = g_dir_make_tmp("gotv-charset-cfg-XXXXXX", NULL);
     g_assert_nonnull(tmp);

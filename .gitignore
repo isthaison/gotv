@@ -12,6 +12,7 @@
 .ibus-1.5.32*/
 
 /build/
+/web/public/font-converter.wasm
 /release-pkg/
 /release-pkg-store/
 core

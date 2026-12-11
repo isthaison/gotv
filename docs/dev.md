@@ -106,6 +106,25 @@ Quy ước đa nền tảng: `engine/` không chứa code riêng OS nào
 `macos/` gọi vào engine. Thêm file nguồn mới thì khai báo ở
 `mk/common.mk` (Windows) — Linux tự glob `engine/*.c`.
 
+## Website và bộ chuyển đổi font
+
+Trang chuyển font nằm ở `/font-converter/`; file ZIP được giải nén, chuyển đổi
+và đóng gói ngay trong trình duyệt bằng C/WebAssembly. ZIP cần chứa các font
+TTF/OTF thuộc cùng một family và một file giấy phép chung. Giới hạn hiện tại:
+100 MiB cho ZIP tải lên, 64 biến thể và 256 MiB sau giải nén.
+
+Build website cần Node.js 22, Clang có target `wasm32` và `wasm-ld`/LLD:
+
+```sh
+cd web
+npm ci
+npm run build       # bắt buộc biên dịch cả hai module WASM, sau đó build và prerender
+```
+
+Có thể đặt biến môi trường `CLANG` nếu Clang không nằm trong `PATH`. Không dùng
+WASM dựng sẵn thay thế khi compiler thiếu; workflow Pages và workflow publish
+cài Clang/LLD rồi build WASM trước khi deploy hoặc phát hành.
+
 ## DLL bị inject: `gtv_tsf.dll` + `gtv_engine.dll` (Windows)
 
 Windows nạp TSF text service vào **mọi** process nhận text input. Loader

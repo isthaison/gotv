@@ -1,7 +1,7 @@
 {
   "name": "gotv-web",
   "private": true,
-  "version": "0.9.35",
+  "version": "0.9.37",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "test": "node src/engine/testRunner.mjs"
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "lucide-react": "^1.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

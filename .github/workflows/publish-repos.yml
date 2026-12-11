@@ -35,7 +35,20 @@ jobs:
       - name: Cài công cụ dựng repository
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq dpkg-dev apt-utils createrepo-c rpm gnupg
+          sudo apt-get install -y -qq dpkg-dev apt-utils createrepo-c rpm gnupg clang lld
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: 'web/package-lock.json'
+
+      - name: Build required WebAssembly modules
+        run: |
+          cd web
+          npm ci
+          npm run build:wasm
 
       - name: Kiểm tra khóa & phiên bản
         id: pre
@@ -88,14 +101,6 @@ jobs:
       # Pages ở đây (pages.yml chỉ chạy khi web/site thay đổi từ người dùng).
       # Phải build lại web vì site/ trong git là bản SSG cũ; nếu không, deploy
       # sẽ ghi đè website bằng bundle lỗi thời.
-      - name: Setup Node.js
-        if: steps.pre.outputs.ready == '1'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: 'web/package-lock.json'
-
       - name: Build Web with Vite & SSG
         if: steps.pre.outputs.ready == '1'
         run: |

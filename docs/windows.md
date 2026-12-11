@@ -2,6 +2,9 @@
 
 Native Windows 10/11 (x64). Gõ bằng **TSF Text Service** (stub `gtv_tsf.dll` đăng ký một lần + engine versioned trong `ver\<bản>\`, composition chuẩn Windows — đúng trong mọi ô nhập kể cả autocomplete/khó tính); app khay hệ thống lo cấu hình, gợi ý từ điển offline, cập nhật. Không còn hook bàn phím.
 
+Giao diện công cụ **Chuyển mã & Font...** và engine chuyển mã/font trên Windows
+được viết bằng C; tích hợp TSF vẫn là C++.
+
 - Cài lần đầu: đăng xuất/đăng nhập lại rồi chọn GoTV bằng `Win+Space`. Các bản **cập nhật sau không cần** đóng app, đăng xuất hay reboot (xem dưới).
 - Nếu chưa thấy bàn phím GoTV: vào **Settings → Time & Language → Language** → chọn `English` (hoặc `Tiếng Việt`) → **Options** → **Add a keyboard** → chọn **GoTV**. Không thấy nữa thì đăng xuất/đăng nhập lại một lần.
 - Icon khay hiện kiểu gõ như bản Linux: đỏ `T` = Telex, đỏ `V` = VNI (**click-trái** trực tiếp vào icon khay để chuyển đổi nhanh giữa Telex và VNI; chuột-phải mở menu; click đúp mở Cài đặt). Tooltip khay cũng hiện `GoTV — Telex/VNI` nên chụp màn hình vẫn thấy mode gõ hiện tại. Không có chữ `E`/nút tắt: chuyển Anh/Việt bằng `Win+Space` (Windows quản lý indicator ngôn ngữ).
@@ -68,6 +71,25 @@ Ký local: `make -f Makefile.win signed-setup` hoặc `make -f Makefile.win sign
   (bật/tắt gợi ý, phiên bản + số từ, nút **Cập nhật từ điển**),
   nút **Bàn phím...** (xem [Quản lý danh sách bàn phím](#quản-lý-danh-sách-bàn-phím-winspace)),
   nút **Dữ liệu...** — lưu ở `%LOCALAPPDATA%\gotv\` như bản Linux.
+- **Chuyển mã & Font...** trong tab **Kiểu gõ**: chọn bảng mã nguồn/đích bằng
+  các nút pill như giao diện C, chuyển văn bản giữa Unicode, TCVN3 (ABC), VNI
+  Windows và VIQR, chọn font nguồn/đích rồi sao chép kết quả. Lựa chọn font
+  được lưu riêng cho từng bảng mã trong `charset-fonts.ini`; trạng thái bên
+  dưới mỗi font báo độ phủ glyph và chỉ xác nhận bảng mã cho font do GoTV tạo
+  đúng bảng mã đó. Font không nhận diện được hiện ở trạng thái chưa xác minh.
+  Các lựa chọn chỉ dùng trong cửa sổ chuyển mã, không tự đổi font của ứng dụng
+  khác.
+- Nút **Tạo font** cho phép chọn nhiều file TTF/OTF của cùng một family để giữ
+  các biến thể style đã chọn, rồi chọn thư mục đầu ra (lựa chọn được lưu để
+  dùng lại); kiểm tra cmap/GSUB của đầu ra rồi tạo bản TCVN3/VNI/VIQR để GoTV
+  nạp riêng. Mặc định là `%LOCALAPPDATA%\GoTV\fonts\generated`. Nút **Thư viện**
+  cho xem trước, nạp lại, đổi tên và xóa font tạo bởi GoTV; khi xóa, lựa chọn
+  font đã lưu được đưa về Segoe UI. Font không được cài vào Windows hay ứng
+  dụng khác. Một giấy phép chung cho mỗi family được sao chép khi có. Font
+  VNI/VIQR dùng OpenType GSUB ligatures, nên cần ứng dụng có OpenType shaping
+  để hiển thị đúng. VIQR
+  có thể nhập nhằng với dấu câu ASCII; khi gặp văn bản VIQR có dấu câu, hãy
+  kiểm tra lại kết quả.
 - **Gợi ý từ điển dạng balloon**: TSF báo mỗi từ vừa commit về app khay; từ sai được tra từ điển nền (`"sai" có thể bạn muốn gõ "đúng"?`, chống spam 10 giây), offline 100%. **Click balloon** để nhận (chưa gõ tiếp thì thay tại chỗ, rồi thì copy vào clipboard); lựa chọn được học vào `learned-corrections.txt`.
 - **Bảng gợi ý keyword inline (broker ngoài process)**: TSF trong app nhập liệu chỉ giữ composition/candidate và bắt phím, không tạo cửa sổ (an toàn với Electron/OpenCode); process tray riêng vẽ overlay cạnh caret, không lấy focus. Gõ `:sm` gợi ý emoji ngay; từ thường gợi ý từ từ điển sau debounce ngắn. Phím: `Up/Down` di chuyển, `Tab` hoặc số `1-5` (Telex) để nhận, `Esc` bỏ (vẫn gõ tiếp), `Enter` chỉ commit nguyên chữ đang gõ (không nhận gợi ý), `Space` giữ nguyên chữ. Không lấy được tọa độ caret thật thì không hiện gì (không fallback góc màn hình). Từ trùng macro/emoji khớp tuyệt đối vẫn ưu tiên bung bằng `Tab` như cũ. Lựa chọn được học như balloon.
   Chẩn đoán vị trí hiển thị: `%LOCALAPPDATA%\gotv\suggest.log` — ghi mỗi khi rect caret nhận về không nằm trong cửa sổ đang focus (tức lỗi ở phía TSF), kèm DPI và toạ độ popup; nhật ký tự cắt ở 64 KB.

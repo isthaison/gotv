@@ -34,6 +34,7 @@ typedef struct {
 
 void gtv_init(void);
 gchar *gtv_charset_convert_utf8(const gchar *utf8, GtvCharset charset);
+gchar *gtv_charset_convert_between_utf8(const gchar *utf8, GtvCharset from, GtvCharset to);
 gchar *gtv_transform(const gchar *input, GtvMode mode, gboolean modern);
 GtvEngine *gtv_engine_new(const GtvConfig *config);
 void gtv_engine_free(GtvEngine *engine);

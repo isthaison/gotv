@@ -28,6 +28,16 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.37" date="2026-12-11">
+      <description>
+        <p>Sửa</p>
+      </description>
+    </release>
+    <release version="0.9.36" date="2026-12-11">
+      <description>
+        <p>Cập</p>
+      </description>
+    </release>
     <release version="0.9.35" date="2026-12-10">
       <description>
         <p>Phát hành 0.9.35.</p>

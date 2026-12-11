@@ -3,6 +3,32 @@
 /* Global maps */
 static GHashTable *char_info_map = NULL; // gunichar (as gpointer) -> CharInfo*
 static GHashTable *reverse_map = NULL;   // key string "bare:dia:tone:upper" -> gunichar
+typedef struct {
+    gchar *encoded;
+    gchar *decoded;
+} CharsetDecodeToken;
+static GPtrArray *decode_tokens[4] = { NULL, NULL, NULL, NULL };
+static GHashTable *decode_token_buckets[4] = { NULL, NULL, NULL, NULL };
+
+static void charset_decode_token_free(gpointer data) {
+    CharsetDecodeToken *token = data;
+    g_free(token->encoded);
+    g_free(token->decoded);
+    g_free(token);
+}
+
+static gint charset_decode_token_cmp(gconstpointer a, gconstpointer b) {
+    const CharsetDecodeToken *ta = *(const CharsetDecodeToken * const *)a;
+    const CharsetDecodeToken *tb = *(const CharsetDecodeToken * const *)b;
+    gsize la = strlen(ta->encoded), lb = strlen(tb->encoded);
+    if (la != lb) return la > lb ? -1 : 1;
+    gint encoded_cmp = strcmp(ta->encoded, tb->encoded);
+    if (encoded_cmp) return encoded_cmp;
+    gboolean upper_a = g_unichar_isupper(g_utf8_get_char(ta->decoded));
+    gboolean upper_b = g_unichar_isupper(g_utf8_get_char(tb->decoded));
+    if (upper_a != upper_b) return upper_a ? 1 : -1;
+    return strcmp(ta->decoded, tb->decoded);
+}
 
 gchar* reverse_key(gunichar bare, int dia, int tone, gboolean upper){
     return g_strdup_printf("%u:%d:%d:%d", (guint)bare, dia, tone, upper?1:0);
@@ -71,6 +97,40 @@ void init_charset(void){
     register_char(0x0111, 'd', DIAC_STROKE, TONE_NONE, FALSE); // đ
     register_char('D', 'd', DIAC_NONE, TONE_NONE, TRUE);
     register_char(0x0110, 'd', DIAC_STROKE, TONE_NONE, TRUE); // Đ
+
+    for (guint cs = GTV_CHARSET_TCVN3; cs <= GTV_CHARSET_VIQR; cs++) {
+        GHashTableIter iter;
+        gpointer key;
+        decode_tokens[cs] = g_ptr_array_new_with_free_func(charset_decode_token_free);
+        g_hash_table_iter_init(&iter, char_info_map);
+        while (g_hash_table_iter_next(&iter, &key, NULL)) {
+            gunichar ch = (gunichar)GPOINTER_TO_UINT(key);
+            gchar decoded[7] = {0};
+            g_unichar_to_utf8(ch, decoded);
+            gchar *encoded = gtv_charset_convert_utf8(decoded, (GtvCharset)cs);
+            if (g_strcmp0(encoded, decoded) != 0) {
+                CharsetDecodeToken *token = g_new0(CharsetDecodeToken, 1);
+                token->encoded = encoded;
+                token->decoded = g_strdup(decoded);
+                g_ptr_array_add(decode_tokens[cs], token);
+            } else {
+                g_free(encoded);
+            }
+        }
+        g_ptr_array_sort(decode_tokens[cs], charset_decode_token_cmp);
+        decode_token_buckets[cs] = g_hash_table_new_full(g_direct_hash, g_direct_equal,
+                                                          NULL, (GDestroyNotify)g_ptr_array_unref);
+        for (guint i = 0; i < decode_tokens[cs]->len; i++) {
+            CharsetDecodeToken *token = g_ptr_array_index(decode_tokens[cs], i);
+            gunichar first = g_utf8_get_char(token->encoded);
+            GPtrArray *bucket = g_hash_table_lookup(decode_token_buckets[cs], GUINT_TO_POINTER(first));
+            if (!bucket) {
+                bucket = g_ptr_array_new();
+                g_hash_table_insert(decode_token_buckets[cs], GUINT_TO_POINTER(first), bucket);
+            }
+            g_ptr_array_add(bucket, token);
+        }
+    }
 }
 
 CharInfo* get_info(gunichar c){
@@ -242,6 +302,45 @@ gchar *gtv_charset_convert_utf8(const gchar *utf8, GtvCharset charset) {
         else g_string_append_unichar(out, ch);
     }
     return g_string_free(out, FALSE);
+}
+
+static gchar *charset_decode_utf8(const gchar *encoded, GtvCharset charset) {
+    if (charset == GTV_CHARSET_UNICODE) return g_strdup(encoded);
+    init_charset();
+    GHashTable *buckets = decode_token_buckets[charset];
+    GString *out = g_string_sized_new(strlen(encoded) + 1);
+    for (const gchar *p = encoded; *p;) {
+        CharsetDecodeToken *match = NULL;
+        GPtrArray *tokens = g_hash_table_lookup(buckets, GUINT_TO_POINTER(g_utf8_get_char(p)));
+        for (guint i = 0; tokens && i < tokens->len; i++) {
+            CharsetDecodeToken *token = g_ptr_array_index(tokens, i);
+            if (g_str_has_prefix(p, token->encoded)) {
+                match = token;
+                break;
+            }
+        }
+        if (match) {
+            g_string_append(out, match->decoded);
+            p += strlen(match->encoded);
+        } else {
+            const gchar *next = g_utf8_next_char(p);
+            g_string_append_len(out, p, next - p);
+            p = next;
+        }
+    }
+    return g_string_free(out, FALSE);
+}
+
+gchar *gtv_charset_convert_between_utf8(const gchar *utf8, GtvCharset from, GtvCharset to) {
+    if (!utf8 || from < GTV_CHARSET_UNICODE || from > GTV_CHARSET_VIQR ||
+        to < GTV_CHARSET_UNICODE || to > GTV_CHARSET_VIQR ||
+        !g_utf8_validate(utf8, -1, NULL))
+        return NULL;
+    if (from == to) return g_strdup(utf8);
+    gchar *unicode = charset_decode_utf8(utf8, from);
+    gchar *converted = gtv_charset_convert_utf8(unicode, to);
+    g_free(unicode);
+    return converted;
 }
 
 /* Phonology: find tone position */

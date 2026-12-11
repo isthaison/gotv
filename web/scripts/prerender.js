@@ -21,9 +21,16 @@ async function prerender() {
   if (fs.existsSync(path.join(distDir, 'assets'))) {
     const assetFiles = fs.readdirSync(path.join(distDir, 'assets'));
     const css = assetFiles.find((f) => f.endsWith('.css'));
-    const js = assetFiles.find((f) => f.endsWith('.js'));
     if (css) cssFile = `/gotv/assets/${css}`;
-    if (js) jsFile = `/gotv/assets/${js}`;
+    const distHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    const mainScriptTag = [...distHtml.matchAll(/<script\b[^>]*>/g)]
+      .map((match) => match[0])
+      .find((tag) => tag.includes('type="module"') && /\bsrc="[^"]+\.js"/.test(tag));
+    const scriptSource = mainScriptTag?.match(/\bsrc="([^"]+\.js)"/)?.[1];
+    if (!scriptSource) {
+      throw new Error('Could not locate the main Vite JavaScript entry in web/dist/index.html.');
+    }
+    jsFile = scriptSource;
   }
 
   // Sao chép assets sang site/assets
@@ -38,6 +45,11 @@ async function prerender() {
     }
     console.log('✅ Đã copy assets từ web/dist sang site/assets');
   }
+  const fontWasmPath = path.join(distDir, 'font-converter.wasm');
+  if (!fs.existsSync(fontWasmPath)) {
+    throw new Error('Required font-converter.wasm is missing from web/dist.');
+  }
+  fs.copyFileSync(fontWasmPath, path.join(siteDir, 'font-converter.wasm'));
 
   // 2. Khởi tạo Vite SSR loader
   const vite = await createServer({
@@ -49,13 +61,23 @@ async function prerender() {
   const { HomePage } = await vite.ssrLoadModule('/src/pages/HomePage.tsx');
   const { FaqIndexPage } = await vite.ssrLoadModule('/src/pages/FaqIndexPage.tsx');
   const { FaqDetailPage } = await vite.ssrLoadModule('/src/pages/FaqDetailPage.tsx');
+  const { FontConverterPage } = await vite.ssrLoadModule('/src/pages/FontConverterPage.tsx');
   const { FAQ_ITEMS } = await vite.ssrLoadModule('/src/data/faqData.ts');
 
   await vite.close();
 
   // Helper tạo khung HTML đầy đủ
-  function buildHtmlTemplate({ title, description, canonical, schema, bodyContent, isFaqSubpage = false, lang = 'vi' }) {
-    const assetPrefix = isFaqSubpage ? '../' : './';
+  function buildHtmlTemplate({
+    title,
+    description,
+    canonical,
+    schema,
+    bodyContent,
+    isFaqSubpage = false,
+    isNestedPage = isFaqSubpage,
+    lang = 'vi',
+  }) {
+    const assetPrefix = isNestedPage ? '../' : './';
     const ogLocale = lang === 'en' ? 'en_US' : 'vi_VN';
     return `<!DOCTYPE html>
 <html lang="${lang}">
@@ -236,7 +258,31 @@ ${JSON.stringify(schema, null, 2)}
 
   fs.writeFileSync(path.join(siteDir, 'faq/index.html'), faqIndexHtml, 'utf-8');
 
-  // 5. Render từng trang chi tiết FAQ
+  // 5. Render bộ chuyển đổi font
+  const fontConverterContent = renderToStaticMarkup(
+    React.createElement(FontConverterPage, { basePath: '/gotv/' })
+  );
+  const fontConverterHtml = buildHtmlTemplate({
+    title: 'Chuyển đổi font tiếng Việt trực tuyến — GoTV',
+    description: 'Chuyển đổi bộ font TTF/OTF sang TCVN3, VNI Windows hoặc VIQR ngay trong trình duyệt, không tải file lên máy chủ.',
+    canonical: 'https://isthaison.github.io/gotv/font-converter/',
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'GoTV Font Converter',
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Any',
+      url: 'https://isthaison.github.io/gotv/font-converter/',
+      description: 'Chuyển đổi bộ font TTF/OTF sang các bảng mã tiếng Việt ngay trong trình duyệt.',
+      inLanguage: 'vi',
+    },
+    bodyContent: fontConverterContent,
+    isNestedPage: true,
+  });
+  fs.mkdirSync(path.join(siteDir, 'font-converter'), { recursive: true });
+  fs.writeFileSync(path.join(siteDir, 'font-converter/index.html'), fontConverterHtml, 'utf-8');
+
+  // 6. Render từng trang chi tiết FAQ
   for (const faq of FAQ_ITEMS) {
     console.log(`📄 Đang render bài viết FAQ: ${faq.slug}.html...`);
     const detailContent = renderToStaticMarkup(React.createElement(FaqDetailPage, { faq, basePath: '/gotv/' }));
@@ -307,6 +353,12 @@ ${JSON.stringify(schema, null, 2)}
     <loc>https://isthaison.github.io/gotv/faq/</loc>
     <lastmod>${today}</lastmod>
     <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://isthaison.github.io/gotv/font-converter/</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
 ${FAQ_ITEMS.map((faq) => `  <url>
