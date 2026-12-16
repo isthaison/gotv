@@ -3,11 +3,11 @@
 #include "app.h"
 #include "engine.h"
 #include "font_builder.h"
+#include "resource.h"
+#include "win_ui.h"
 
 #include <commdlg.h>
-#include <dwmapi.h>
 #include <shlobj.h>
-#include <uxtheme.h>
 #include <wchar.h>
 
 enum {
@@ -36,13 +36,6 @@ enum {
 };
 
 typedef struct {
-    COLORREF background, surface, selected, border, button, button_hover;
-    COLORREF primary, secondary, muted, accent, accent_hover, accent_border;
-    COLORREF caption;
-    BOOL dark;
-} CharsetPalette;
-
-typedef struct {
     HWND window;
     HWND source_charset, source_font, source_status;
     HWND target_charset, target_font, target_status;
@@ -55,7 +48,6 @@ typedef struct {
     GKeyFile *font_config;
     gchar *font_config_path;
     gchar *output_font_directory;
-    CharsetPalette palette;
     GPtrArray *private_fonts;
     GHashTable *generated_families;
     GHashTable *missing_glyph_cache;
@@ -70,42 +62,8 @@ static gunichar2 *wide(const gchar *text) {
     return g_utf8_to_utf16(text ? text : "", -1, NULL, NULL, NULL);
 }
 
-static gint scale_px(gint value, HWND hwnd) {
-    typedef UINT (WINAPI *GetDpiForWindowFn)(HWND);
-    static GetDpiForWindowFn get_dpi_for_window;
-    static gboolean probed;
-    if (!probed) {
-        HMODULE user32 = GetModuleHandleW(L"user32.dll");
-        if (user32) get_dpi_for_window = (GetDpiForWindowFn)(void *)GetProcAddress(user32, "GetDpiForWindow");
-        probed = TRUE;
-    }
-    UINT dpi = get_dpi_for_window && hwnd ? get_dpi_for_window(hwnd) : 96;
-    return MulDiv(value, dpi ? dpi : 96, 96);
-}
-
-static COLORREF rgb(guint r, guint g, guint b) {
-    return RGB(r, g, b);
-}
-
-static CharsetPalette make_palette(BOOL dark) {
-    if (dark) return (CharsetPalette) {
-        .background = rgb(24,22,23), .surface = rgb(33,30,32),
-        .selected = rgb(44,38,40), .border = rgb(50,45,48),
-        .button = rgb(43,39,41), .button_hover = rgb(56,50,53),
-        .primary = rgb(245,242,240), .secondary = rgb(172,163,160),
-        .muted = rgb(126,117,114), .accent = rgb(211,47,47),
-        .accent_hover = rgb(229,57,53), .accent_border = rgb(239,83,80),
-        .caption = rgb(19,17,18), .dark = TRUE
-    };
-    return (CharsetPalette) {
-        .background = rgb(250,247,242), .surface = rgb(255,255,255),
-        .selected = rgb(254,226,226), .border = rgb(231,229,228),
-        .button = rgb(245,245,244), .button_hover = rgb(231,229,228),
-        .primary = rgb(43,35,32), .secondary = rgb(87,83,78),
-        .muted = rgb(120,113,108), .accent = rgb(211,47,47),
-        .accent_hover = rgb(183,28,28), .accent_border = rgb(229,57,53),
-        .caption = rgb(243,239,232), .dark = FALSE
-    };
+static inline gint scale_px(gint value, HWND hwnd) {
+    return gtv_ui_scale_hwnd(value, hwnd);
 }
 
 static HWND create_control(HWND parent, const wchar_t *class_name,
@@ -116,13 +74,6 @@ static HWND create_control(HWND parent, const wchar_t *class_name,
     if (control && s_tool->ui_font)
         SendMessageW(control, WM_SETFONT, (WPARAM)s_tool->ui_font, TRUE);
     return control;
-}
-
-static void set_window_theme(HWND hwnd, const CharsetPalette *palette) {
-    DwmSetWindowAttribute(hwnd, 20, &palette->dark, sizeof(palette->dark));
-    DwmSetWindowAttribute(hwnd, 33, &(DWORD){2}, sizeof(DWORD));
-    DwmSetWindowAttribute(hwnd, 35, &palette->caption, sizeof(palette->caption));
-    SetWindowTheme(hwnd, palette->dark ? L"DarkMode_Explorer" : NULL, NULL);
 }
 
 static BOOL CALLBACK add_font_choice(const LOGFONTW *font, const TEXTMETRICW *metrics,
@@ -611,8 +562,10 @@ static void create_controls(HWND hwnd) {
         ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | ES_NOHIDESEL | WS_VSCROLL, CTL_INPUT);
     s_tool->output = create_control(hwnd, L"EDIT", L"",
         ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL, CTL_OUTPUT);
-    set_window_theme(s_tool->source_font, &s_tool->palette);
-    set_window_theme(s_tool->target_font, &s_tool->palette);
+    gtv_ui_apply_control_theme(s_tool->source_font);
+    gtv_ui_apply_control_theme(s_tool->target_font);
+    gtv_ui_apply_control_theme(s_tool->input);
+    gtv_ui_apply_control_theme(s_tool->output);
 
     for (guint i = 0; i < G_N_ELEMENTS(s_charset_names); i++) {
         gunichar2 *label = wide(s_charset_names[i]);
@@ -620,6 +573,8 @@ static void create_controls(HWND hwnd) {
             BS_OWNERDRAW, CTL_SOURCE_PILL + i);
         s_tool->target_pills[i] = create_control(hwnd, L"BUTTON", (wchar_t *)label,
             BS_OWNERDRAW, CTL_TARGET_PILL + i);
+        gtv_ui_enable_button_hover(s_tool->source_pills[i]);
+        gtv_ui_enable_button_hover(s_tool->target_pills[i]);
         SendMessageW(s_tool->source_charset, CB_ADDSTRING, 0, (LPARAM)label);
         SendMessageW(s_tool->target_charset, CB_ADDSTRING, 0, (LPARAM)label);
         g_free(label);
@@ -634,8 +589,10 @@ static void create_controls(HWND hwnd) {
         { CTL_CONVERT, L"Chuyển đổi" }, { CTL_SWAP, L"Đổi chiều" },
         { CTL_COPY, L"Sao chép" }, { CTL_CLOSE, L"Đóng" }
     };
-    for (guint i = 0; i < G_N_ELEMENTS(buttons); i++)
-        create_control(hwnd, L"BUTTON", buttons[i].text, BS_OWNERDRAW, buttons[i].id);
+    for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
+        HWND btn = create_control(hwnd, L"BUTTON", buttons[i].text, BS_OWNERDRAW, buttons[i].id);
+        gtv_ui_enable_button_hover(btn);
+    }
 
     set_font_choices(s_tool->source_font);
     set_font_choices(s_tool->target_font);
@@ -688,74 +645,50 @@ static void update_layout(HWND hwnd) {
         MoveWindow(buttons[i], pad + i * (bw + gap), button_y, bw, button_h, TRUE);
 }
 
-static void draw_card(HDC dc, RECT rect, const CharsetPalette *p, HWND hwnd) {
-    HBRUSH brush = CreateSolidBrush(p->surface);
-    HPEN pen = CreatePen(PS_SOLID, scale_px(1, hwnd), p->border);
-    HGDIOBJ old_brush = SelectObject(dc, brush), old_pen = SelectObject(dc, pen);
-    gint r = scale_px(20, hwnd);
-    RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, r, r);
-    SelectObject(dc, old_pen); SelectObject(dc, old_brush);
-    DeleteObject(pen); DeleteObject(brush);
-}
-
-static BOOL draw_button(const DRAWITEMSTRUCT *item, const CharsetPalette *p) {
-    if (item->CtlType == ODT_COMBOBOX) {
-        HBRUSH brush = CreateSolidBrush(p->surface);
-        FillRect(item->hDC, &item->rcItem, brush);
-        DeleteObject(brush);
-        if (item->itemID != (UINT)-1) {
-            wchar_t text[256] = {0};
-            SendMessageW(item->hwndItem, CB_GETLBTEXT, item->itemID, (LPARAM)text);
-            SetBkMode(item->hDC, TRANSPARENT);
-            SetTextColor(item->hDC, p->primary);
-            RECT bounds = item->rcItem;
-            bounds.left += scale_px(8, item->hwndItem);
-            DrawTextW(item->hDC, text, -1, &bounds, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-            if (item->itemState & ODS_FOCUS) DrawFocusRect(item->hDC, &item->rcItem);
-        }
-        return TRUE;
-    }
+static BOOL draw_item_themed(const DRAWITEMSTRUCT *item) {
+    const GtvUiPalette *pal = gtv_ui_palette();
+    if (item->CtlType == ODT_COMBOBOX)
+        return gtv_ui_draw_owner_combo(item, pal);
     if (item->CtlType != ODT_BUTTON) return FALSE;
     UINT id = item->CtlID;
-    BOOL active = id == CTL_CONVERT;
-    if (id >= CTL_SOURCE_PILL && id < CTL_SOURCE_PILL + 4)
+    BOOL active = (id == CTL_CONVERT);
+    BOOL in_card = FALSE;
+    if (id >= CTL_SOURCE_PILL && id < CTL_SOURCE_PILL + 4) {
         active = (id - CTL_SOURCE_PILL) == (UINT)SendMessageW(s_tool->source_charset, CB_GETCURSEL, 0, 0);
-    if (id >= CTL_TARGET_PILL && id < CTL_TARGET_PILL + 4)
+        in_card = TRUE;
+    } else if (id >= CTL_TARGET_PILL && id < CTL_TARGET_PILL + 4) {
         active = (id - CTL_TARGET_PILL) == (UINT)SendMessageW(s_tool->target_charset, CB_GETCURSEL, 0, 0);
-    BOOL selected = (item->itemState & ODS_SELECTED) != 0;
-    COLORREF bg = active ? (selected ? p->accent_hover : p->accent)
-                         : (selected ? p->button_hover : p->button);
-    HBRUSH brush = CreateSolidBrush(bg);
-    HPEN pen = CreatePen(PS_SOLID, 1, active ? p->accent_border : p->border);
-    HGDIOBJ ob = SelectObject(item->hDC, brush), op = SelectObject(item->hDC, pen);
-    gint corner = scale_px(12, item->hwndItem);
-    RoundRect(item->hDC, item->rcItem.left, item->rcItem.top, item->rcItem.right,
-              item->rcItem.bottom, corner, corner);
-    SetBkMode(item->hDC, TRANSPARENT);
-    SetTextColor(item->hDC, active ? RGB(255,255,255) : p->primary);
-    HFONT font = (HFONT)SendMessageW(item->hwndItem, WM_GETFONT, 0, 0);
-    HGDIOBJ of = font ? SelectObject(item->hDC, font) : NULL;
-    wchar_t text[256] = {0};
-    GetWindowTextW(item->hwndItem, text, G_N_ELEMENTS(text));
-    RECT bounds = item->rcItem;
-    DrawTextW(item->hDC, text, -1, &bounds, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    if (of) SelectObject(item->hDC, of);
-    SelectObject(item->hDC, op); SelectObject(item->hDC, ob);
-    DeleteObject(pen); DeleteObject(brush);
-    return TRUE;
+        in_card = TRUE;
+    }
+    return gtv_ui_draw_owner_button(item, pal, active,
+                                    in_card ? pal->surface_rgb : pal->bg_rgb);
+}
+
+static void charset_tool_apply_theme(HWND hwnd, CharsetTool *s) {
+    const GtvUiPalette *pal = gtv_ui_palette();
+    if (s->background_brush) DeleteObject(s->background_brush);
+    if (s->surface_brush) DeleteObject(s->surface_brush);
+    s->background_brush = CreateSolidBrush(pal->bg_rgb);
+    s->surface_brush = CreateSolidBrush(pal->surface_rgb);
+    gtv_ui_apply_dwm_frame(hwnd, FALSE);
+    gtv_ui_apply_control_theme(s->source_font);
+    gtv_ui_apply_control_theme(s->target_font);
+    gtv_ui_apply_control_theme(s->input);
+    gtv_ui_apply_control_theme(s->output);
+    RedrawWindow(hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
 static LRESULT CALLBACK charset_tool_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     CharsetTool *s = s_tool;
     if (msg == WM_CREATE) {
         s->window = hwnd;
-        s->palette = make_palette(g_app.config.ui_theme != GTV_THEME_LIGHT);
-        s->background_brush = CreateSolidBrush(s->palette.background);
-        s->surface_brush = CreateSolidBrush(s->palette.surface);
-        s->ui_font = CreateFontW(-scale_px(13, hwnd), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-            DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-        set_window_theme(hwnd, &s->palette);
+        gtv_ui_gdip_acquire();
+        gtv_ui_register_themed_window(hwnd);
+        const GtvUiPalette *pal = gtv_ui_palette();
+        s->background_brush = CreateSolidBrush(pal->bg_rgb);
+        s->surface_brush = CreateSolidBrush(pal->surface_rgb);
+        s->ui_font = gtv_ui_make_font(13, FW_NORMAL, gtv_ui_dpi(hwnd));
+        gtv_ui_apply_dwm_frame(hwnd, FALSE);
         GError *error = NULL;
         if (!load_generated_fonts(s, &error)) {
             show_tool_error(hwnd, error ? error->message : "Không nạp được font đã tạo.");
@@ -767,25 +700,38 @@ static LRESULT CALLBACK charset_tool_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     }
     if (!s || s->window != hwnd) return DefWindowProcW(hwnd, msg, wp, lp);
     switch (msg) {
+    case WM_GTV_THEME_CHANGED:
+        charset_tool_apply_theme(hwnd, s);
+        return 0;
     case WM_ERASEBKGND: {
         RECT r; GetClientRect(hwnd, &r);
+        const GtvUiPalette *pal = gtv_ui_palette();
         FillRect((HDC)wp, &r, s->background_brush);
-        draw_card((HDC)wp, (RECT){scale_px(18, hwnd),scale_px(8, hwnd),r.right-scale_px(18, hwnd),scale_px(94, hwnd)}, &s->palette, hwnd);
-        draw_card((HDC)wp, (RECT){scale_px(18, hwnd),scale_px(100, hwnd),r.right-scale_px(18, hwnd),scale_px(186, hwnd)}, &s->palette, hwnd);
+        gtv_ui_draw_card_dc((HDC)wp, (RECT){scale_px(18, hwnd),scale_px(8, hwnd),r.right-scale_px(18, hwnd),scale_px(94, hwnd)}, pal, hwnd);
+        gtv_ui_draw_card_dc((HDC)wp, (RECT){scale_px(18, hwnd),scale_px(100, hwnd),r.right-scale_px(18, hwnd),scale_px(186, hwnd)}, pal, hwnd);
         return 1;
     }
     case WM_SIZE: update_layout(hwnd); return 0;
-    case WM_CTLCOLORSTATIC:
+    case WM_CTLCOLORSTATIC: {
+        const GtvUiPalette *pal = gtv_ui_palette();
+        HWND ctl = (HWND)lp;
+        BOOL is_status = (ctl == s->source_status || ctl == s->target_status);
+        BOOL in_card = is_status ||
+                       ctl == s->source_label || ctl == s->source_font_label ||
+                       ctl == s->target_label || ctl == s->target_font_label;
         SetBkMode((HDC)wp, TRANSPARENT);
-        SetTextColor((HDC)wp, s->palette.primary);
-        return (LRESULT)s->background_brush;
+        SetTextColor((HDC)wp, is_status ? pal->text_secondary : pal->text_primary);
+        return (LRESULT)(in_card ? s->surface_brush : s->background_brush);
+    }
     case WM_CTLCOLOREDIT:
-    case WM_CTLCOLORLISTBOX:
-        SetBkColor((HDC)wp, s->palette.surface);
-        SetTextColor((HDC)wp, s->palette.primary);
+    case WM_CTLCOLORLISTBOX: {
+        const GtvUiPalette *pal = gtv_ui_palette();
+        SetBkColor((HDC)wp, pal->surface_rgb);
+        SetTextColor((HDC)wp, pal->text_primary);
         return (LRESULT)s->surface_brush;
+    }
     case WM_DRAWITEM:
-        if (draw_button((DRAWITEMSTRUCT *)lp, &s->palette)) return TRUE;
+        if (draw_item_themed((DRAWITEMSTRUCT *)lp)) return TRUE;
         return DefWindowProcW(hwnd, msg, wp, lp);
     case WM_COMMAND: {
         UINT id = LOWORD(wp);
@@ -897,6 +843,7 @@ static LRESULT CALLBACK charset_tool_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     }
     case WM_CLOSE: DestroyWindow(hwnd); return 0;
     case WM_DESTROY:
+        gtv_ui_unregister_themed_window(hwnd);
         s_tool_window = NULL;
         for (guint i = 0; i < s->private_fonts->len; i++) {
             const gchar *font_path = g_ptr_array_index(s->private_fonts, i);
@@ -921,6 +868,7 @@ static LRESULT CALLBACK charset_tool_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         if (s->missing_glyph_cache) g_hash_table_unref(s->missing_glyph_cache);
         g_free(s);
         s_tool = NULL;
+        gtv_ui_gdip_release();
         return 0;
     default: return DefWindowProcW(hwnd, msg, wp, lp);
     }
@@ -933,9 +881,11 @@ void WINAPI gtv_charset_tool_show(HWND owner) {
         return;
     }
     static const wchar_t class_name[] = L"GoTVCharsetToolC";
+    HINSTANCE hinst = GetModuleHandleW(NULL);
     WNDCLASSW cls = {0};
     cls.lpfnWndProc = charset_tool_proc;
-    cls.hInstance = GetModuleHandleW(NULL);
+    cls.hInstance = hinst;
+    cls.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(IDI_APP_ICON));
     cls.hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512));
     cls.lpszClassName = class_name;
     if (!RegisterClassW(&cls) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
@@ -965,9 +915,13 @@ void WINAPI gtv_charset_tool_show(HWND owner) {
         s_tool = NULL;
         return;
     }
+    UINT dpi = gtv_ui_dpi(owner);
+    int w = gtv_ui_scale(790, dpi), h = gtv_ui_scale(700, dpi);
+    int x = 0, y = 0;
+    gtv_ui_center_rect(w, h, &x, &y);
     HWND hwnd = CreateWindowExW(0, class_name, L"GoTV - Chuyển mã & Font",
-        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
-        790, 700, owner, NULL, cls.hInstance, NULL);
+        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, w, h,
+        owner, NULL, cls.hInstance, NULL);
     if (!hwnd) {
         if (s_tool->font_config) g_key_file_unref(s_tool->font_config);
         g_free(s_tool->font_config_path);

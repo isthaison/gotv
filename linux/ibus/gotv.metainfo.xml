@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.38" date="2026-12-16">
+      <description>
+        <p>Đồng bộ giao diện Windows với bộ component UI dùng chung (win_ui).</p>
+      </description>
+    </release>
     <release version="0.9.37" date="2026-12-11">
       <description>
         <p>Sửa</p>

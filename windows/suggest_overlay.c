@@ -1,6 +1,7 @@
 #include "suggest_overlay.h"
 #include "engine.h"
 #include "suggest_ipc.h"
+#include "win_ui.h"
 
 #include <glib.h>
 #include <glib/gstdio.h>
@@ -61,35 +62,9 @@ static void overlay_log(const gchar *fmt, ...) {
     if (now) g_date_time_unref(now);
 }
 
-/* Real DPI of the monitor the caret is on. The tray process is per-monitor
- * aware, so this is not virtualised: the popup is built at the same scale as
- * the host app instead of the system one. GetDpiForWindow is resolved at
- * runtime (Windows 10 1607+); GetDeviceCaps is the fallback. */
+/* Real DPI of the monitor the caret is on (shared loader in win_ui.c). */
 static UINT overlay_dpi(void) {
-    typedef UINT (WINAPI *GetDpiForWindowFn)(HWND);
-    static GetDpiForWindowFn get_dpi_for_window = NULL;
-    static int probed = 0;
-    if (!probed) {
-        probed = 1;
-        HMODULE user32 = GetModuleHandleW(L"user32.dll");
-        FARPROC proc = user32
-            ? GetProcAddress(user32, "GetDpiForWindow")
-            : NULL;
-        /* GetProcAddress has no typed variant; go through a void* to keep
-         * -Wall from flagging the function-pointer cast. */
-        *(void **)&get_dpi_for_window = (void *)proc;
-    }
-
-    UINT dpi = 0;
-    HWND focus = GetForegroundWindow();
-    if (get_dpi_for_window && focus && IsWindow(focus))
-        dpi = get_dpi_for_window(focus);
-    if (dpi < 48) {
-        HDC dc = GetDC(NULL);
-        dpi = dc ? (UINT)GetDeviceCaps(dc, LOGPIXELSY) : 96;
-        if (dc) ReleaseDC(NULL, dc);
-    }
-    return dpi >= 48 ? dpi : 96;
+    return gtv_ui_dpi(GetForegroundWindow());
 }
 
 static HFONT overlay_font(UINT dpi) {
