@@ -500,42 +500,17 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     RECT brc = { sc(48, dpi), hdr_y, sb_w - sc(12, dpi), hdr_y + sc(26, dpi) };
     gtv_ui_draw_text_u8(mem, "GoTV", &brc, pal->text_primary, f_brand, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    /* Sidebar items */
-    struct { const char *icon; const char *vi; const char *en; } navs[NAV_COUNT] = {
-        { "\xE2\x9A\x99", "Tổng quan",  "General" },
-        { "\xE2\x8C\xA8", "Kiểu gõ",    "Typing Modes" },
-        { "\xF0\x9F\x93\x96", "Từ điển",    "Dictionaries" },
-        { "\xE2\x8C\x98", "Phím tắt",   "Shortcuts" },
-        { "\xE2\x93\x98", "Thông tin",  "About" },
+    /* Sidebar tabs */
+    const GtvUiTabItem nav_tabs[NAV_COUNT] = {
+        { .icon = "\xE2\x9A\x99",     .label = tr("Tổng quan", "General"),      .id = HIT_NAV_BASE + NAV_GENERAL },
+        { .icon = "\xE2\x8C\xA8",     .label = tr("Kiểu gõ", "Typing Modes"),   .id = HIT_NAV_BASE + NAV_TYPING },
+        { .icon = "\xF0\x9F\x93\x96", .label = tr("Từ điển", "Dictionaries"),   .id = HIT_NAV_BASE + NAV_DICTS },
+        { .icon = "\xE2\x8C\x98",     .label = tr("Phím tắt", "Shortcuts"),     .id = HIT_NAV_BASE + NAV_SHORTCUTS },
+        { .icon = "\xE2\x93\x98",     .label = tr("Thông tin", "About"),        .id = HIT_NAV_BASE + NAV_ABOUT },
     };
-    int ny = sc(60, dpi);
-    int nh = sc(38, dpi);
-    int ngap = sc(4, dpi);
-    for (int i = 0; i < NAV_COUNT; i++) {
-        int id = HIT_NAV_BASE + i;
-        RECT nrc = { sc(10, dpi), ny, sb_w - sc(10, dpi), ny + nh };
-        gboolean active = (s_sw.active_tab == i);
-        gboolean hov = (s_sw.hover_id == id);
-        if (active || hov) {
-            gtv_ui_fill_round_rect(g, (REAL)nrc.left, (REAL)nrc.top,
-                            (REAL)(nrc.right - nrc.left), (REAL)(nrc.bottom - nrc.top),
-                            (REAL)sc(6, dpi), active ? pal->nav_active : pal->nav_hover, 0);
-        }
-        if (active) {
-            gtv_ui_fill_round_rect(g, (REAL)(nrc.left + sc(2, dpi)), (REAL)(nrc.top + sc(9, dpi)),
-                            (REAL)sc(3, dpi), (REAL)(nh - sc(18, dpi)),
-                            (REAL)sc(2, dpi), pal->accent, 0);
-        }
-        RECT irc = { nrc.left + sc(12, dpi), nrc.top, nrc.left + sc(34, dpi), nrc.bottom };
-        gtv_ui_draw_text_u8(mem, navs[i].icon, &irc, active ? RGB(0xE5, 0x39, 0x35) : pal->text_secondary,
-                     f_nav, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        RECT trc = { nrc.left + sc(38, dpi), nrc.top, nrc.right - sc(8, dpi), nrc.bottom };
-        gtv_ui_draw_text_u8(mem, tr(navs[i].vi, navs[i].en), &trc,
-                     active ? pal->text_primary : pal->text_secondary,
-                     f_nav, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        push_hit(nrc, id, TRUE);
-        ny += nh + ngap;
-    }
+    RECT nav_bounds = { sc(10, dpi), sc(60, dpi), sb_w - sc(10, dpi), ch - sc(40, dpi) };
+    gtv_ui_draw_tabs(g, mem, pal, &s_sw.hit_list, nav_bounds, nav_tabs, NAV_COUNT,
+                     s_sw.active_tab, s_sw.hover_id, GTV_UI_TABS_SIDEBAR, f_nav, dpi);
 
     /* Footer note in sidebar */
     RECT frc = { sc(16, dpi), ch - sc(32, dpi), sb_w - sc(16, dpi), ch - sc(10, dpi) };

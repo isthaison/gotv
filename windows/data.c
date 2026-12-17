@@ -221,14 +221,16 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     int pad = dsc(16, dpi);
     int y = pad;
 
-    /* Segmented toggle: Macro | Emoji */
-    int seg_w = dsc(140, dpi), seg_h = dsc(30, dpi);
-    RECT r_macro = { pad, y, pad + seg_w, y + seg_h };
-    RECT r_emoji = { pad + seg_w + dsc(8, dpi), y, pad + seg_w * 2 + dsc(8, dpi), y + seg_h };
-    d_button(g, mem, pal, r_macro, gtv_i18n("Macro (gõ tắt)", "Macro (shortcuts)"),
-             HIT_DATA_MACRO, !s_showEmoji, TRUE, f_btn, dpi);
-    d_button(g, mem, pal, r_emoji, "Emoji", HIT_DATA_EMOJI, s_showEmoji, TRUE, f_btn, dpi);
-    y += seg_h + dsc(12, dpi);
+    /* Underline tabs: Macro | Emoji */
+    int tab_w = dsc(280, dpi), tab_h = dsc(34, dpi);
+    const GtvUiTabItem data_tabs[2] = {
+        { .label = gtv_i18n("Macro (gõ tắt)", "Macro (shortcuts)"), .id = HIT_DATA_MACRO },
+        { .label = "Emoji",                                         .id = HIT_DATA_EMOJI },
+    };
+    RECT tabs_rc = { pad, y, pad + tab_w, y + tab_h };
+    gtv_ui_draw_tabs(g, mem, pal, &s_hitList, tabs_rc, data_tabs, 2,
+                     s_showEmoji ? 1 : 0, s_hoverId, GTV_UI_TABS_UNDERLINE, f_btn, dpi);
+    y += tab_h + dsc(12, dpi);
 
     /* List card */
     int bottom_reserve = dsc(154, dpi);

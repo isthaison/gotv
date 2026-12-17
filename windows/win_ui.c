@@ -449,6 +449,142 @@ RECT gtv_ui_draw_card_frame(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
     return card;
 }
 
+static void draw_tab_label_centered(HDC hdc, const GtvUiTabItem *it, RECT rc,
+                                    COLORREF col, HFONT font) {
+    if (it->icon && *it->icon && it->label && *it->label) {
+        gchar *combined = g_strdup_printf("%s  %s", it->icon, it->label);
+        gtv_ui_draw_text_u8(hdc, combined, &rc, col, font,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        g_free(combined);
+    } else if (it->label && *it->label) {
+        gtv_ui_draw_text_u8(hdc, it->label, &rc, col, font,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    } else if (it->icon && *it->icon) {
+        gtv_ui_draw_text_u8(hdc, it->icon, &rc, col, font,
+                            DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+}
+
+void gtv_ui_draw_tabs(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
+                      GtvUiHitList *hits, RECT bounds,
+                      const GtvUiTabItem *items, int count,
+                      int active_index, int hover_id,
+                      GtvUiTabsStyle style, HFONT font, UINT dpi) {
+    if (!g || !hdc || !pal || !items || count <= 0) return;
+
+    int bw = bounds.right - bounds.left;
+    int bh = bounds.bottom - bounds.top;
+    if (bw <= 0 || bh <= 0) return;
+
+    if (style == GTV_UI_TABS_SIDEBAR) {
+        int nh = gtv_ui_scale(38, dpi);
+        int ngap = gtv_ui_scale(4, dpi);
+        int ny = bounds.top;
+        for (int i = 0; i < count; i++) {
+            RECT nrc = { bounds.left, ny, bounds.right, ny + nh };
+            gboolean enabled = !items[i].disabled;
+            gboolean active = (i == active_index);
+            gboolean hov = enabled && (hover_id == items[i].id);
+            if (active || hov) {
+                gtv_ui_fill_round_rect(g, (REAL)nrc.left, (REAL)nrc.top,
+                                       (REAL)(nrc.right - nrc.left), (REAL)nh,
+                                       (REAL)gtv_ui_scale(GTV_UI_RADIUS_BTN, dpi),
+                                       active ? pal->nav_active : pal->nav_hover, 0);
+            }
+            if (active) {
+                gtv_ui_fill_round_rect(g, (REAL)(nrc.left + gtv_ui_scale(2, dpi)),
+                                       (REAL)(nrc.top + gtv_ui_scale(9, dpi)),
+                                       (REAL)gtv_ui_scale(3, dpi),
+                                       (REAL)(nh - gtv_ui_scale(18, dpi)),
+                                       (REAL)gtv_ui_scale(2, dpi), pal->accent, 0);
+            }
+            COLORREF label_col = !enabled ? pal->text_muted
+                               : active   ? pal->text_primary
+                                          : pal->text_secondary;
+            if (items[i].icon && *items[i].icon) {
+                RECT irc = { nrc.left + gtv_ui_scale(12, dpi), nrc.top,
+                             nrc.left + gtv_ui_scale(34, dpi), nrc.bottom };
+                COLORREF icon_col = !enabled ? pal->text_muted
+                                  : active   ? RGB(0xE5, 0x39, 0x35)
+                                             : pal->text_secondary;
+                gtv_ui_draw_text_u8(hdc, items[i].icon, &irc, icon_col,
+                                    font, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                RECT trc = { nrc.left + gtv_ui_scale(38, dpi), nrc.top,
+                             nrc.right - gtv_ui_scale(8, dpi), nrc.bottom };
+                gtv_ui_draw_text_u8(hdc, items[i].label, &trc, label_col,
+                                    font, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            } else {
+                RECT trc = { nrc.left + gtv_ui_scale(14, dpi), nrc.top,
+                             nrc.right - gtv_ui_scale(8, dpi), nrc.bottom };
+                gtv_ui_draw_text_u8(hdc, items[i].label, &trc, label_col,
+                                    font, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            }
+            if (hits) gtv_ui_hit_push(hits, nrc, items[i].id, enabled);
+            ny += nh + ngap;
+        }
+        return;
+    }
+
+    /* GTV_UI_TABS_UNDERLINE */
+    int gap = gtv_ui_scale(4, dpi);
+    int ind_h = gtv_ui_scale(2, dpi);
+    if (ind_h < 2) ind_h = 2;
+    int tab_w = (bw - gap * (count - 1)) / count;
+    int tx = bounds.left;
+    int active_left = bounds.left;
+    int active_right = bounds.left;
+    gboolean has_active = FALSE;
+    for (int i = 0; i < count; i++) {
+        int right = (i == count - 1) ? bounds.right : (tx + tab_w);
+        RECT trc = { tx, bounds.top, right, bounds.bottom };
+        gboolean enabled = !items[i].disabled;
+        gboolean active = enabled && (i == active_index);
+        gboolean hov = enabled && (hover_id == items[i].id);
+        if (!active && hov) {
+            gtv_ui_fill_round_rect(g, (REAL)trc.left, (REAL)(trc.top + gtv_ui_scale(2, dpi)),
+                                   (REAL)(trc.right - trc.left),
+                                   (REAL)(bh - ind_h - gtv_ui_scale(5, dpi)),
+                                   (REAL)gtv_ui_scale(GTV_UI_RADIUS_BTN, dpi),
+                                   pal->nav_hover, 0);
+        }
+        if (active) {
+            int inset = gtv_ui_scale(8, dpi);
+            int iw = (trc.right - trc.left) - inset * 2;
+            if (iw < gtv_ui_scale(16, dpi)) {
+                inset = 0;
+                iw = trc.right - trc.left;
+            }
+            active_left = trc.left;
+            active_right = trc.right;
+            has_active = TRUE;
+            gtv_ui_fill_round_rect(g, (REAL)(trc.left + inset),
+                                   (REAL)(bounds.bottom - ind_h),
+                                   (REAL)iw, (REAL)ind_h,
+                                   (REAL)ind_h / 2.0f, pal->accent, 0);
+        }
+        COLORREF tc = !enabled        ? pal->text_muted
+                    : (active || hov) ? pal->text_primary
+                                      : pal->text_secondary;
+        RECT label_rc = { trc.left, trc.top, trc.right, trc.bottom - ind_h - gtv_ui_scale(2, dpi) };
+        draw_tab_label_centered(hdc, &items[i], label_rc, tc, font);
+        if (hits) gtv_ui_hit_push(hits, trc, items[i].id, enabled);
+        tx = right + gap;
+    }
+
+    /* Draw 1px baseline divider only outside the active indicator so the two lines never overlap */
+    int div_y = bounds.bottom - 1;
+    if (!has_active) {
+        gtv_ui_fill_round_rect(g, (REAL)bounds.left, (REAL)div_y, (REAL)bw, 1.0f, 0.0f, pal->divider, 0);
+    } else {
+        int left_w = active_left - bounds.left;
+        if (left_w > 0)
+            gtv_ui_fill_round_rect(g, (REAL)bounds.left, (REAL)div_y, (REAL)left_w, 1.0f, 0.0f, pal->divider, 0);
+        int right_w = bounds.right - active_right;
+        if (right_w > 0)
+            gtv_ui_fill_round_rect(g, (REAL)active_right, (REAL)div_y, (REAL)right_w, 1.0f, 0.0f, pal->divider, 0);
+    }
+}
+
 /* ---- Owner-draw Win32 control bridge ---- */
 static const wchar_t k_prop_orig_proc[] = L"GtvUiBtnOrigProc";
 static const wchar_t k_prop_hovered[]   = L"GtvUiBtnHovered";

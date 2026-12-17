@@ -134,6 +134,25 @@ RECT gtv_ui_draw_card_frame(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
                             const char *title, const char *subtitle,
                             HFONT f_title, HFONT f_sub, UINT dpi);
 
+/* ---- Tabs component (underline, vertical sidebar) ---- */
+typedef enum {
+    GTV_UI_TABS_UNDERLINE = 0, /* Horizontal tab strip with bottom accent indicator */
+    GTV_UI_TABS_SIDEBAR   = 1  /* Vertical sidebar nav list with optional icon + left bar */
+} GtvUiTabsStyle;
+
+typedef struct {
+    const char *icon;     /* Optional UTF-8 icon (NULL for text-only tabs) */
+    const char *label;    /* UTF-8 tab label */
+    int         id;       /* Hit ID pushed to GtvUiHitList */
+    gboolean    disabled; /* FALSE (default) = enabled */
+} GtvUiTabItem;
+
+void gtv_ui_draw_tabs(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
+                      GtvUiHitList *hits, RECT bounds,
+                      const GtvUiTabItem *items, int count,
+                      int active_index, int hover_id,
+                      GtvUiTabsStyle style, HFONT font, UINT dpi);
+
 /* ---- Owner-draw Win32 control bridge (GDI+ anti-aliased) ---- */
 void gtv_ui_enable_button_hover(HWND button_hwnd);
 BOOL gtv_ui_draw_owner_button(const DRAWITEMSTRUCT *item, const GtvUiPalette *pal,
