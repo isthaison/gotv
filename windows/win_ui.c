@@ -210,6 +210,12 @@ void gtv_ui_apply_dwm_frame(HWND hwnd, BOOL use_sidebar_caption) {
     DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &cap, sizeof(cap));
 }
 
+void gtv_ui_apply_popup_corner(HWND hwnd) {
+    if (!hwnd) return;
+    DWORD corner = 3; /* DWMWCP_ROUNDSMALL */
+    DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corner, sizeof(corner));
+}
+
 void gtv_ui_apply_control_theme(HWND hwnd) {
     if (!hwnd) return;
     SetWindowTheme(hwnd, gtv_ui_is_dark() ? L"DarkMode_Explorer" : NULL, NULL);
@@ -583,6 +589,361 @@ void gtv_ui_draw_tabs(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
         if (right_w > 0)
             gtv_ui_fill_round_rect(g, (REAL)active_right, (REAL)div_y, (REAL)right_w, 1.0f, 0.0f, pal->divider, 0);
     }
+}
+
+/* ---- Scrollable list & scrollbar helper ---- */
+void gtv_ui_list_reset(GtvUiScrollList *ls) {
+    if (!ls) return;
+    memset(ls, 0, sizeof(*ls));
+    ls->selected = -1;
+    ls->visible_rows = 1;
+}
+
+void gtv_ui_list_clamp(GtvUiScrollList *ls) {
+    if (!ls) return;
+    if (ls->visible_rows < 1) ls->visible_rows = 1;
+    int max_sc = ls->total > ls->visible_rows ? ls->total - ls->visible_rows : 0;
+    if (ls->scroll_pos > max_sc) ls->scroll_pos = max_sc;
+    if (ls->scroll_pos < 0) ls->scroll_pos = 0;
+}
+
+void gtv_ui_list_ensure_visible(GtvUiScrollList *ls, int index) {
+    if (!ls || index < 0) return;
+    if (ls->visible_rows < 1) ls->visible_rows = 1;
+    if (index < ls->scroll_pos)
+        ls->scroll_pos = index;
+    else if (index >= ls->scroll_pos + ls->visible_rows)
+        ls->scroll_pos = index - ls->visible_rows + 1;
+    gtv_ui_list_clamp(ls);
+}
+
+gboolean gtv_ui_list_wheel(GtvUiScrollList *ls, int wheel_delta, int step_px) {
+    if (!ls || ls->total <= ls->visible_rows) return FALSE;
+    if (step_px <= 0) step_px = 40;
+    int prev = ls->scroll_pos;
+    ls->wheel_accum += wheel_delta;
+    while (ls->wheel_accum >= step_px) {
+        ls->scroll_pos--;
+        ls->wheel_accum -= step_px;
+    }
+    while (ls->wheel_accum <= -step_px) {
+        ls->scroll_pos++;
+        ls->wheel_accum += step_px;
+    }
+    gtv_ui_list_clamp(ls);
+    return ls->scroll_pos != prev;
+}
+
+static void list_scroll_from_y(GtvUiScrollList *ls, int py) {
+    int max_sc = ls->total > ls->visible_rows ? ls->total - ls->visible_rows : 0;
+    if (max_sc <= 0) {
+        ls->scroll_pos = 0;
+        return;
+    }
+    int track_h = ls->sb_rc.bottom - ls->sb_rc.top;
+    if (track_h <= 0) return;
+    int rel = py - ls->sb_rc.top;
+    if (rel < 0) rel = 0;
+    if (rel > track_h) rel = track_h;
+    ls->scroll_pos = (rel * max_sc + track_h / 2) / track_h;
+    gtv_ui_list_clamp(ls);
+}
+
+gboolean gtv_ui_list_sb_down(GtvUiScrollList *ls, HWND hwnd, POINT pt) {
+    if (!ls || IsRectEmpty(&ls->sb_rc) || !PtInRect(&ls->sb_rc, pt)) return FALSE;
+    ls->sb_drag = TRUE;
+    if (hwnd) SetCapture(hwnd);
+    list_scroll_from_y(ls, pt.y);
+    return TRUE;
+}
+
+gboolean gtv_ui_list_sb_move(GtvUiScrollList *ls, POINT pt) {
+    if (!ls || !ls->sb_drag) return FALSE;
+    list_scroll_from_y(ls, pt.y);
+    return TRUE;
+}
+
+gboolean gtv_ui_list_sb_up(GtvUiScrollList *ls) {
+    if (!ls || !ls->sb_drag) return FALSE;
+    ls->sb_drag = FALSE;
+    ReleaseCapture();
+    return TRUE;
+}
+
+int gtv_ui_list_draw_scrollbar(GpGraphics *g, const GtvUiPalette *pal,
+                               GtvUiScrollList *ls, GtvUiHitList *hits,
+                               int hit_id, int hover_id,
+                               RECT area, UINT dpi) {
+    if (!g || !pal || !ls) return 0;
+    gtv_ui_list_clamp(ls);
+    if (ls->total <= ls->visible_rows) {
+        SetRectEmpty(&ls->sb_rc);
+        return 0;
+    }
+    int sb_w = gtv_ui_scale(6, dpi);
+    int sb_pad = gtv_ui_scale(4, dpi);
+    int sb_x = area.right - sb_w - sb_pad;
+    int sb_y0 = area.top + gtv_ui_scale(2, dpi);
+    int sb_h = (area.bottom - area.top) - gtv_ui_scale(4, dpi);
+    if (sb_h < gtv_ui_scale(16, dpi)) {
+        SetRectEmpty(&ls->sb_rc);
+        return 0;
+    }
+    SetRect(&ls->sb_rc, sb_x - sb_pad, sb_y0, area.right, sb_y0 + sb_h);
+    gtv_ui_fill_round_rect(g, (REAL)sb_x, (REAL)sb_y0, (REAL)sb_w, (REAL)sb_h,
+                           (REAL)sb_w / 2.0f, pal->divider, 0);
+    int max_sc = ls->total - ls->visible_rows;
+    int th_h = (ls->visible_rows * sb_h) / ls->total;
+    int min_th = gtv_ui_scale(20, dpi);
+    if (th_h < min_th) th_h = min_th;
+    if (th_h > sb_h) th_h = sb_h;
+    int th_y = sb_y0 + (max_sc > 0 ? ((sb_h - th_h) * ls->scroll_pos) / max_sc : 0);
+    ARGB th_col = (ls->sb_drag || (hit_id != 0 && hover_id == hit_id))
+                  ? pal->accent : gtv_ui_rgb_to_argb(pal->text_muted);
+    gtv_ui_fill_round_rect(g, (REAL)sb_x, (REAL)th_y, (REAL)sb_w, (REAL)th_h,
+                           (REAL)sb_w / 2.0f, th_col, 0);
+    if (hits && hit_id != 0)
+        gtv_ui_hit_push(hits, ls->sb_rc, hit_id, TRUE);
+    return sb_w + sb_pad * 2;
+}
+
+void gtv_ui_list_draw_row_bg(GpGraphics *g, const GtvUiPalette *pal,
+                             RECT row_rc, gboolean selected, gboolean hovered,
+                             UINT dpi) {
+    if (!g || !pal || (!selected && !hovered)) return;
+    gtv_ui_fill_round_rect(g, (REAL)row_rc.left, (REAL)row_rc.top,
+                           (REAL)(row_rc.right - row_rc.left),
+                           (REAL)(row_rc.bottom - row_rc.top),
+                           (REAL)gtv_ui_scale(GTV_UI_RADIUS_ROW, dpi),
+                           selected ? pal->nav_active : pal->nav_hover, 0);
+}
+
+/* ---- Toast / inline status banner ---- */
+void gtv_ui_toast_show(GtvUiToast *toast, HWND hwnd, UINT_PTR timer_id,
+                       const char *utf8, GtvUiToastKind kind, UINT duration_ms) {
+    if (!toast) return;
+    g_strlcpy(toast->text, utf8 ? utf8 : "", sizeof(toast->text));
+    toast->kind = kind;
+    toast->visible = (toast->text[0] != '\0');
+    if (duration_ms == 0) duration_ms = 2400;
+    toast->expire_tick = GetTickCount() + duration_ms;
+    if (hwnd && IsWindow(hwnd)) {
+        if (toast->visible && timer_id)
+            SetTimer(hwnd, timer_id, duration_ms, NULL);
+        InvalidateRect(hwnd, NULL, FALSE);
+    }
+}
+
+gboolean gtv_ui_toast_tick(GtvUiToast *toast, HWND hwnd, UINT_PTR timer_id) {
+    if (!toast || !toast->visible) return FALSE;
+    toast->visible = FALSE;
+    toast->text[0] = '\0';
+    if (hwnd && IsWindow(hwnd)) {
+        if (timer_id) KillTimer(hwnd, timer_id);
+        InvalidateRect(hwnd, NULL, FALSE);
+    }
+    return TRUE;
+}
+
+void gtv_ui_toast_clear(GtvUiToast *toast, HWND hwnd, UINT_PTR timer_id) {
+    if (!toast) return;
+    toast->visible = FALSE;
+    toast->text[0] = '\0';
+    if (hwnd && IsWindow(hwnd) && timer_id)
+        KillTimer(hwnd, timer_id);
+}
+
+void gtv_ui_draw_toast(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
+                       const GtvUiToast *toast, RECT area, HFONT font, UINT dpi) {
+    if (!g || !hdc || !pal || !toast || !toast->visible || !toast->text[0]) return;
+    ARGB bg, bd;
+    COLORREF fg;
+    switch (toast->kind) {
+        case GTV_UI_TOAST_SUCCESS:
+            bg = pal->dark ? 0xFF193224 : 0xFFDCFCE7;
+            bd = pal->dark ? 0xFF2E7D4F : 0xFF86EFAC;
+            fg = pal->dark ? RGB(0xB8, 0xF3, 0xCE) : RGB(0x14, 0x53, 0x2D);
+            break;
+        case GTV_UI_TOAST_WARNING:
+            bg = pal->dark ? 0xFF332816 : 0xFFFEF3C7;
+            bd = pal->dark ? 0xFFB47818 : 0xFFFCD34D;
+            fg = pal->dark ? RGB(0xFD, 0xE6, 0x8A) : RGB(0x78, 0x35, 0x0F);
+            break;
+        case GTV_UI_TOAST_ERROR:
+            bg = pal->dark ? 0xFF3B1A1C : 0xFFFEE2E2;
+            bd = pal->accent_border;
+            fg = pal->dark ? RGB(0xFE, 0xCA, 0xCA) : RGB(0x99, 0x1B, 0x1B);
+            break;
+        default:
+            bg = pal->card;
+            bd = pal->card_border;
+            fg = pal->text_primary;
+            break;
+    }
+    int w = area.right - area.left;
+    int h = area.bottom - area.top;
+    if (w <= 0 || h <= 0) return;
+    gtv_ui_fill_round_rect(g, (REAL)area.left, (REAL)area.top, (REAL)w, (REAL)h,
+                           (REAL)gtv_ui_scale(GTV_UI_RADIUS_BTN, dpi), bg, bd);
+    RECT trc = { area.left + gtv_ui_scale(10, dpi), area.top,
+                 area.right - gtv_ui_scale(10, dpi), area.bottom };
+    gtv_ui_draw_text_u8(hdc, toast->text, &trc, fg, font,
+                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+}
+
+void gtv_ui_draw_toast_dc(HDC hdc, const GtvUiPalette *pal,
+                          const GtvUiToast *toast, RECT area, HFONT font, UINT dpi) {
+    if (!hdc || !pal || !toast || !toast->visible || !toast->text[0]) return;
+    GpGraphics *g = NULL;
+    if (GdipCreateFromHDC(hdc, &g) == 0 && g) {
+        GdipSetSmoothingMode(g, 4);
+        gtv_ui_draw_toast(g, hdc, pal, toast, area, font, dpi);
+        GdipDeleteGraphics(g);
+    }
+}
+
+/* ---- Searchable dropdown helper ---- */
+static const wchar_t k_prop_dd_orig[] = L"GtvUiDdOrigProc";
+
+static LRESULT CALLBACK dd_search_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    WNDPROC orig = (WNDPROC)GetPropW(hwnd, k_prop_dd_orig);
+    if (msg == WM_KEYDOWN) {
+        if (wp == VK_ESCAPE || wp == VK_UP || wp == VK_DOWN ||
+            wp == VK_PRIOR || wp == VK_NEXT) {
+            return SendMessageW(GetParent(hwnd), WM_KEYDOWN, wp, lp);
+        }
+    } else if (msg == WM_MOUSEWHEEL) {
+        return SendMessageW(GetParent(hwnd), WM_MOUSEWHEEL, wp, lp);
+    } else if (msg == WM_NCDESTROY) {
+        RemovePropW(hwnd, k_prop_dd_orig);
+        if (orig) SetWindowLongPtrW(hwnd, GWLP_WNDPROC, (LONG_PTR)orig);
+    }
+    return orig ? CallWindowProcW(orig, hwnd, msg, wp, lp)
+                : DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void gtv_ui_dropdown_init(GtvUiDropdown *dd, UINT edit_ctl_id) {
+    if (!dd) return;
+    memset(dd, 0, sizeof(*dd));
+    gtv_ui_list_reset(&dd->list);
+    dd->edit_ctl_id = edit_ctl_id;
+}
+
+void gtv_ui_dropdown_destroy(GtvUiDropdown *dd) {
+    if (!dd) return;
+    dd->open = FALSE;
+    dd->search_hwnd = NULL;
+    dd->search_orig_proc = NULL;
+    if (dd->search_font) { DeleteObject(dd->search_font); dd->search_font = NULL; }
+    if (dd->search_brush) { DeleteObject(dd->search_brush); dd->search_brush = NULL; }
+}
+
+void gtv_ui_dropdown_open(GtvUiDropdown *dd) {
+    if (!dd) return;
+    dd->open = TRUE;
+    dd->list.scroll_pos = 0;
+    dd->list.wheel_accum = 0;
+    dd->list.sb_drag = FALSE;
+    dd->query[0] = '\0';
+    if (dd->search_hwnd) SetWindowTextW(dd->search_hwnd, L"");
+}
+
+void gtv_ui_dropdown_close(GtvUiDropdown *dd, HWND parent) {
+    if (!dd) return;
+    dd->open = FALSE;
+    dd->query[0] = '\0';
+    dd->list.sb_drag = FALSE;
+    if (dd->search_hwnd) {
+        SetWindowTextW(dd->search_hwnd, L"");
+        ShowWindow(dd->search_hwnd, SW_HIDE);
+    }
+    if (parent && IsWindow(parent)) SetFocus(parent);
+}
+
+void gtv_ui_dropdown_sync_edit(GtvUiDropdown *dd, HWND parent,
+                               const RECT *srch_rc, const char *placeholder_u8,
+                               UINT dpi) {
+    if (!dd || !parent || !IsWindow(parent)) return;
+    if (!dd->open || !srch_rc) {
+        if (dd->search_hwnd && IsWindowVisible(dd->search_hwnd))
+            ShowWindow(dd->search_hwnd, SW_HIDE);
+        return;
+    }
+    gboolean newly_shown = FALSE;
+    if (!dd->search_hwnd) {
+        dd->search_hwnd = CreateWindowExW(
+            0, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
+            0, 0, 100, 20, parent, (HMENU)(UINT_PTR)dd->edit_ctl_id,
+            GetModuleHandleW(NULL), NULL);
+        if (dd->search_hwnd) {
+            WNDPROC orig = (WNDPROC)SetWindowLongPtrW(
+                dd->search_hwnd, GWLP_WNDPROC, (LONG_PTR)dd_search_proc);
+            if (orig) SetPropW(dd->search_hwnd, k_prop_dd_orig, (HANDLE)orig);
+            dd->search_orig_proc = orig;
+        }
+        newly_shown = TRUE;
+    }
+    if (!dd->search_hwnd) return;
+    if (!dd->search_font) {
+        dd->search_font = gtv_ui_make_font(13, FW_NORMAL, dpi);
+        if (dd->search_font)
+            SendMessageW(dd->search_hwnd, WM_SETFONT, (WPARAM)dd->search_font, FALSE);
+    }
+    if (placeholder_u8) {
+        gunichar2 *wph = g_utf8_to_utf16(placeholder_u8, -1, NULL, NULL, NULL);
+        if (wph) {
+            SendMessageW(dd->search_hwnd, 0x1501 /* EM_SETCUEBANNER */, TRUE, (LPARAM)wph);
+            g_free(wph);
+        }
+    }
+    int fh = gtv_ui_scale(18, dpi);
+    int ex = srch_rc->left + gtv_ui_scale(8, dpi);
+    int er = srch_rc->right - (dd->query[0] ? gtv_ui_scale(28, dpi) : gtv_ui_scale(8, dpi));
+    int ey = srch_rc->top + ((srch_rc->bottom - srch_rc->top) - fh) / 2;
+    if (er < ex + 20) er = ex + 20;
+    MoveWindow(dd->search_hwnd, ex, ey, er - ex, fh, TRUE);
+    if (!IsWindowVisible(dd->search_hwnd)) {
+        ShowWindow(dd->search_hwnd, SW_SHOW);
+        newly_shown = TRUE;
+    }
+    if (newly_shown) SetFocus(dd->search_hwnd);
+}
+
+gboolean gtv_ui_dropdown_handle_command(GtvUiDropdown *dd, WPARAM wp) {
+    if (!dd || !dd->search_hwnd) return FALSE;
+    if (LOWORD(wp) == dd->edit_ctl_id && HIWORD(wp) == EN_CHANGE) {
+        WCHAR wbuf[64] = {0};
+        GetWindowTextW(dd->search_hwnd, wbuf, G_N_ELEMENTS(wbuf));
+        WideCharToMultiByte(CP_UTF8, 0, wbuf, -1, dd->query, sizeof(dd->query), NULL, NULL);
+        dd->query[sizeof(dd->query) - 1] = '\0';
+        dd->list.scroll_pos = 0;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+HBRUSH gtv_ui_dropdown_ctlcolor(GtvUiDropdown *dd, HDC hdc, HWND ctl) {
+    if (!dd || !dd->search_hwnd || ctl != dd->search_hwnd) return NULL;
+    const GtvUiPalette *pal = gtv_ui_palette();
+    SetTextColor(hdc, pal->text_primary);
+    SetBkColor(hdc, pal->bg_rgb);
+    if (!dd->search_brush || dd->search_brush_bg != pal->bg) {
+        if (dd->search_brush) DeleteObject(dd->search_brush);
+        dd->search_brush = CreateSolidBrush(pal->bg_rgb);
+        dd->search_brush_bg = pal->bg;
+    }
+    return dd->search_brush;
+}
+
+gboolean gtv_ui_dropdown_keydown(GtvUiDropdown *dd, WPARAM vk) {
+    if (!dd || !dd->open) return FALSE;
+    if (vk == VK_DOWN) dd->list.scroll_pos++;
+    else if (vk == VK_UP) dd->list.scroll_pos--;
+    else if (vk == VK_NEXT) dd->list.scroll_pos += (dd->list.visible_rows > 1 ? dd->list.visible_rows - 1 : 1);
+    else if (vk == VK_PRIOR) dd->list.scroll_pos -= (dd->list.visible_rows > 1 ? dd->list.visible_rows - 1 : 1);
+    else return FALSE;
+    gtv_ui_list_clamp(&dd->list);
+    return TRUE;
 }
 
 /* ---- Owner-draw Win32 control bridge ---- */

@@ -19,11 +19,13 @@ enum {
     HIT_DATA_DELETE = 13,
     HIT_DATA_FOLDER = 14,
     HIT_DATA_CLOSE = 15,
+    HIT_DATA_SCROLLBAR = 16,
     HIT_DATA_ROW_BASE = 1000
 };
 
-#define IDC_EDIT_KEY   501
-#define IDC_EDIT_VALUE 502
+#define IDC_EDIT_KEY    501
+#define IDC_EDIT_VALUE  502
+#define TIMER_DATA_TOAST 4301
 
 static HWND s_hwndData = NULL;
 static HWND s_hwndKey = NULL;
@@ -31,11 +33,10 @@ static HWND s_hwndVal = NULL;
 static HFONT s_hEditFont = NULL;
 static HBRUSH s_hEditBrush = NULL;
 static gboolean s_showEmoji = FALSE;
-static int s_selIdx = -1;
-static int s_scrollPos = 0;
 static int s_hoverId = HIT_DATA_NONE;
 static RECT s_listRect = {0};
-static int s_visibleRows = 1;
+static GtvUiScrollList s_list;
+static GtvUiToast s_toast;
 static GtvUiHit s_hits[64];
 static GtvUiHitList s_hitList;
 
@@ -155,10 +156,15 @@ static void on_save(HWND hwnd) {
     g_strstrip(key);
     g_strstrip(val);
     if (!gtv_table_set(s_showEmoji, key, val)) {
-        warn_msg(hwnd, gtv_i18n("Khóa/giá trị không hợp lệ (khóa không chứa dấu cách hay dấu =, giá trị không rỗng).",
-                                "Invalid key/value (key cannot contain spaces or '=', value cannot be empty)."));
+        gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                          gtv_i18n("Khóa/giá trị không hợp lệ (khóa không chứa dấu cách hay dấu =).",
+                                   "Invalid key/value (key cannot contain spaces or '=')."),
+                          GTV_UI_TOAST_WARNING, 2800);
     } else {
         persist_or_warn(hwnd);
+        gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                          gtv_i18n("Đã lưu thay đổi.", "Saved entry."),
+                          GTV_UI_TOAST_SUCCESS, 2000);
         InvalidateRect(hwnd, NULL, FALSE);
     }
     g_free(key);
@@ -166,14 +172,17 @@ static void on_save(HWND hwnd) {
 }
 
 static void on_delete(HWND hwnd) {
-    if (s_selIdx < 0) return;
+    if (s_list.selected < 0) return;
     const gchar *k = NULL;
-    if (!gtv_table_get(s_showEmoji, (guint)s_selIdx, &k, NULL) || !k) return;
+    if (!gtv_table_get(s_showEmoji, (guint)s_list.selected, &k, NULL) || !k) return;
     if (gtv_table_remove(s_showEmoji, k)) {
         persist_or_warn(hwnd);
-        s_selIdx = -1;
+        s_list.selected = -1;
         set_edit_text(s_hwndKey, "");
         set_edit_text(s_hwndVal, "");
+        gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                          gtv_i18n("Đã xóa mục đã chọn.", "Deleted selected entry."),
+                          GTV_UI_TOAST_INFO, 2000);
         InvalidateRect(hwnd, NULL, FALSE);
     }
 }
@@ -249,29 +258,25 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     int row_h = dsc(26, dpi);
     int ry = y + hdr_h + dsc(4, dpi);
     int body_h = (y + list_h - dsc(8, dpi)) - ry;
-    s_visibleRows = body_h / row_h;
-    if (s_visibleRows < 1) s_visibleRows = 1;
+    s_list.visible_rows = body_h > 0 ? (body_h / row_h) : 1;
+    s_list.total = (int)gtv_table_count(s_showEmoji);
+    gtv_ui_list_clamp(&s_list);
 
-    guint total = gtv_table_count(s_showEmoji);
-    int max_scroll = (int)total > s_visibleRows ? (int)total - s_visibleRows : 0;
-    if (s_scrollPos > max_scroll) s_scrollPos = max_scroll;
-    if (s_scrollPos < 0) s_scrollPos = 0;
+    RECT sb_area = { pad, ry, cw - pad - dsc(4, dpi), ry + s_list.visible_rows * row_h };
+    int sb_res = gtv_ui_list_draw_scrollbar(g, pal, &s_list, &s_hitList,
+                                            HIT_DATA_SCROLLBAR, s_hoverId, sb_area, dpi);
 
     gboolean use_color_emoji = s_showEmoji && ensure_d2d(dpi, pal->text_primary);
 
     /* Pass 1: draw all row backgrounds, left-column keys, and non-emoji values via GDI/GDI+ */
-    for (int r = 0; r < s_visibleRows && (guint)(s_scrollPos + r) < total; r++) {
-        guint idx = (guint)(s_scrollPos + r);
+    for (int r = 0; r < s_list.visible_rows && (s_list.scroll_pos + r) < s_list.total; r++) {
+        guint idx = (guint)(s_list.scroll_pos + r);
         const gchar *k = NULL, *v = NULL;
         if (!gtv_table_get(s_showEmoji, idx, &k, &v)) continue;
         int row_y = ry + r * row_h;
-        RECT rr = { pad + dsc(6, dpi), row_y, cw - pad - dsc(6, dpi), row_y + row_h };
+        RECT rr = { pad + dsc(6, dpi), row_y, cw - pad - dsc(6, dpi) - sb_res, row_y + row_h };
         int hid = HIT_DATA_ROW_BASE + (int)idx;
-        if ((int)idx == s_selIdx || s_hoverId == hid) {
-            gtv_ui_fill_round_rect(g, (REAL)rr.left, (REAL)rr.top, (REAL)(rr.right - rr.left), (REAL)row_h,
-                                   (REAL)dsc(GTV_UI_RADIUS_ROW, dpi),
-                                   ((int)idx == s_selIdx) ? pal->nav_active : pal->nav_hover, 0);
-        }
+        gtv_ui_list_draw_row_bg(g, pal, rr, (int)idx == s_list.selected, s_hoverId == hid, dpi);
         RECT rk = { rr.left + dsc(8, dpi), row_y, pad + col_w, row_y + row_h };
         RECT rv = { pad + col_w + dsc(8, dpi), row_y, rr.right - dsc(8, dpi), row_y + row_h };
         gtv_ui_draw_text_u8(mem, k ? k : "", &rk, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -286,12 +291,12 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         RECT full = { 0, 0, cw, ch };
         if (SUCCEEDED(ID2D1DCRenderTarget_BindDC(s_d2dRT, mem, &full))) {
             ID2D1DCRenderTarget_BeginDraw(s_d2dRT);
-            for (int r = 0; r < s_visibleRows && (guint)(s_scrollPos + r) < total; r++) {
-                guint idx = (guint)(s_scrollPos + r);
+            for (int r = 0; r < s_list.visible_rows && (s_list.scroll_pos + r) < s_list.total; r++) {
+                guint idx = (guint)(s_list.scroll_pos + r);
                 const gchar *k = NULL, *v = NULL;
                 if (!gtv_table_get(s_showEmoji, idx, &k, &v) || !v || !*v) continue;
                 int row_y = ry + r * row_h;
-                RECT rr = { pad + dsc(6, dpi), row_y, cw - pad - dsc(6, dpi), row_y + row_h };
+                RECT rr = { pad + dsc(6, dpi), row_y, cw - pad - dsc(6, dpi) - sb_res, row_y + row_h };
                 RECT rv = { pad + col_w + dsc(8, dpi), row_y, rr.right - dsc(8, dpi), row_y + row_h };
                 glong wlen = 0;
                 gunichar2 *wv = g_utf8_to_utf16(v, -1, NULL, &wlen, NULL);
@@ -325,15 +330,19 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     int bx = pad;
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw1, btn_y + btn_h }, gtv_i18n("Lưu", "Save"), HIT_DATA_SAVE, TRUE, TRUE, f_btn, dpi);
     bx += bw1 + gap;
-    d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_selIdx >= 0, f_btn, dpi);
+    d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
     bx += bw2 + gap;
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw3, btn_y + btn_h }, gtv_i18n("Mở thư mục", "Open folder"), HIT_DATA_FOLDER, FALSE, TRUE, f_btn, dpi);
     d_button(g, mem, pal, (RECT){ cw - pad - bw4, btn_y, cw - pad, btn_y + btn_h }, gtv_i18n("Đóng", "Close"), HIT_DATA_CLOSE, FALSE, TRUE, f_btn, dpi);
 
     RECT note_rc = { pad, ch - dsc(36, dpi), cw - pad, ch - dsc(8, dpi) };
-    gtv_ui_draw_text_u8(mem, gtv_i18n("Thay đổi lưu vào file riêng của bạn. App đang mở phải khởi động lại mới nhận bảng mới.",
-                                      "Changes are saved to your personal file. Open apps must be restarted to reload the new table."),
-                        &note_rc, pal->text_muted, f_sub, DT_LEFT | DT_WORDBREAK);
+    if (s_toast.visible) {
+        gtv_ui_draw_toast(g, mem, pal, &s_toast, note_rc, f_sub, dpi);
+    } else {
+        gtv_ui_draw_text_u8(mem, gtv_i18n("Thay đổi lưu vào file riêng của bạn. App đang mở phải khởi động lại mới nhận bảng mới.",
+                                          "Changes are saved to your personal file. Open apps must be restarted to reload the new table."),
+                            &note_rc, pal->text_muted, f_sub, DT_LEFT | DT_WORDBREAK);
+    }
 
     DeleteObject(f_hdr);
     DeleteObject(f_txt);
@@ -384,6 +393,12 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         case WM_GTV_THEME_CHANGED:
             data_apply_theme(hwnd);
             return 0;
+        case WM_TIMER:
+            if (wParam == TIMER_DATA_TOAST) {
+                gtv_ui_toast_tick(&s_toast, hwnd, TIMER_DATA_TOAST);
+                return 0;
+            }
+            break;
         case WM_CTLCOLOREDIT: {
             HDC hdc = (HDC)wParam;
             const GtvUiPalette *pal = gtv_ui_palette();
@@ -419,20 +434,27 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             EndPaint(hwnd, &ps);
             return 0;
         }
+        case WM_LBUTTONDOWN: {
+            POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+            if (gtv_ui_list_sb_down(&s_list, hwnd, pt)) {
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            break;
+        }
         case WM_MOUSEWHEEL: {
-            int delta = GET_WHEEL_DELTA_WPARAM(wParam);
-            guint total = gtv_table_count(s_showEmoji);
-            int max_scroll = (int)total > s_visibleRows ? (int)total - s_visibleRows : 0;
-            s_scrollPos -= (delta / WHEEL_DELTA) * 3;
-            if (s_scrollPos < 0) s_scrollPos = 0;
-            if (s_scrollPos > max_scroll) s_scrollPos = max_scroll;
-            InvalidateRect(hwnd, NULL, FALSE);
+            if (gtv_ui_list_wheel(&s_list, GET_WHEEL_DELTA_WPARAM(wParam), 40))
+                InvalidateRect(hwnd, NULL, FALSE);
             return 0;
         }
         case WM_MOUSEMOVE: {
             TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
             TrackMouseEvent(&tme);
             POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+            if (gtv_ui_list_sb_move(&s_list, pt)) {
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
             int hid = d_find_hit(pt);
             if (hid != s_hoverId) {
                 s_hoverId = hid;
@@ -448,14 +470,14 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             }
             return 0;
         case WM_LBUTTONUP: {
+            if (gtv_ui_list_sb_up(&s_list)) return 0;
             POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
             int hid = d_find_hit(pt);
             if (hid == HIT_DATA_MACRO || hid == HIT_DATA_EMOJI) {
                 gboolean emoji = (hid == HIT_DATA_EMOJI);
                 if (emoji != s_showEmoji) {
                     s_showEmoji = emoji;
-                    s_selIdx = -1;
-                    s_scrollPos = 0;
+                    gtv_ui_list_reset(&s_list);
                     set_edit_text(s_hwndKey, "");
                     set_edit_text(s_hwndVal, "");
                     InvalidateRect(hwnd, NULL, FALSE);
@@ -472,7 +494,7 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 int idx = hid - HIT_DATA_ROW_BASE;
                 const gchar *k = NULL, *v = NULL;
                 if (gtv_table_get(s_showEmoji, (guint)idx, &k, &v)) {
-                    s_selIdx = idx;
+                    s_list.selected = idx;
                     set_edit_text(s_hwndKey, k ? k : "");
                     set_edit_text(s_hwndVal, v ? v : "");
                     InvalidateRect(hwnd, NULL, FALSE);
@@ -487,6 +509,7 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             }
             break;
         case WM_DESTROY:
+            gtv_ui_toast_clear(&s_toast, hwnd, TIMER_DATA_TOAST);
             gtv_ui_unregister_themed_window(hwnd);
             s_hwndData = NULL;
             s_hwndKey = NULL;
@@ -526,8 +549,7 @@ void gtv_data_show(HWND parent) {
     AdjustWindowRectEx(&wr, WS_OVERLAPPEDWINDOW, FALSE, 0);
 
     s_showEmoji = FALSE;
-    s_selIdx = -1;
-    s_scrollPos = 0;
+    gtv_ui_list_reset(&s_list);
     s_hoverId = HIT_DATA_NONE;
     gunichar2 *wtitle = g_utf8_to_utf16(gtv_i18n("GoTV — Dữ liệu", "GoTV — Data"), -1, NULL, NULL, NULL);
     s_hwndData = CreateWindowExW(0, L"GoTVDataWindow", (LPCWSTR)(wtitle ? wtitle : L"GoTV"),

@@ -214,33 +214,35 @@ static void overlay_paint(HWND hwnd) {
     HDC dc = BeginPaint(hwnd, &ps);
     RECT client;
     GetClientRect(hwnd, &client);
-    FillRect(dc, &client, (HBRUSH)(COLOR_WINDOW + 1));
-    FrameRect(dc, &client, (HBRUSH)(COLOR_WINDOWFRAME + 1));
+    int cw = client.right, ch = client.bottom;
+    GtvUiCanvas cv;
+    if (gtv_ui_canvas_begin(&cv, dc, cw, ch)) {
+        const GtvUiPalette *pal = gtv_ui_palette();
+        UINT dpi = s_overlay.dpi ? s_overlay.dpi : gtv_ui_dpi(hwnd);
+        gtv_ui_fill_round_rect(cv.g, 0.0f, 0.0f, (REAL)cw, (REAL)ch,
+                               0.0f, pal->card, pal->card_border);
 
-    int row_height = overlay_row_height(dc);
-    HFONT font = overlay_font(s_overlay.dpi);
-    HFONT old = font ? (HFONT)SelectObject(dc, font) : NULL;
-    SetBkMode(dc, TRANSPARENT);
-    int gutter = MulDiv(2, (int)s_overlay.dpi, 96);
-    int indent = MulDiv(6, (int)s_overlay.dpi, 96);
-    for (DWORD i = 0; i < s_overlay.count; i++) {
-        WCHAR label[GTV_SUGGEST_IPC_CANDIDATE_BYTES + 8];
-        RECT row = { gutter, gutter + (int)i * row_height, client.right - gutter,
-                     gutter + ((int)i + 1) * row_height };
-        if (i == s_overlay.selected) {
-            FillRect(dc, &row, (HBRUSH)(COLOR_HIGHLIGHT + 1));
-            SetTextColor(dc, GetSysColor(COLOR_HIGHLIGHTTEXT));
-        } else {
-            SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+        int row_height = overlay_row_height(cv.mem_dc);
+        HFONT font = overlay_font(dpi);
+        int gutter = gtv_ui_scale(3, dpi);
+        int indent = gtv_ui_scale(8, dpi);
+        for (DWORD i = 0; i < s_overlay.count; i++) {
+            RECT row = { gutter, gutter + (int)i * row_height, cw - gutter,
+                         gutter + ((int)i + 1) * row_height };
+            gboolean selected = (i == s_overlay.selected);
+            if (selected) {
+                gtv_ui_fill_round_rect(cv.g, (REAL)row.left, (REAL)row.top,
+                                       (REAL)(row.right - row.left), (REAL)(row.bottom - row.top),
+                                       (REAL)gtv_ui_scale(GTV_UI_RADIUS_ROW, dpi),
+                                       pal->accent, 0);
+            }
+            RECT trc = { row.left + indent, row.top, row.right - indent, row.bottom };
+            COLORREF tc = selected ? RGB(0xFF, 0xFF, 0xFF) : pal->text_primary;
+            gtv_ui_draw_text_w(cv.mem_dc, s_overlay.candidates[i], &trc, tc, font,
+                               DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         }
-        swprintf(label, sizeof(label) / sizeof(label[0]), L"%ls",
-                 s_overlay.candidates[i]);
-        label[(sizeof(label) / sizeof(label[0])) - 1] = L'\0';
-        row.left += indent;
-        DrawTextW(dc, label, -1, &row,
-                  DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
+        gtv_ui_canvas_end(&cv);
     }
-    if (old) SelectObject(dc, old);
     EndPaint(hwnd, &ps);
 }
 
@@ -249,6 +251,11 @@ static LRESULT CALLBACK overlay_wndproc(HWND hwnd, UINT message,
     (void)wparam;
     (void)lparam;
     switch (message) {
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_GTV_THEME_CHANGED:
+            if (IsWindowVisible(hwnd)) InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
         case WM_PAINT:
             overlay_paint(hwnd);
             return 0;
@@ -266,7 +273,7 @@ BOOL gtv_suggest_overlay_init(HINSTANCE instance, HWND owner) {
     window_class.lpfnWndProc = overlay_wndproc;
     window_class.hInstance = instance;
     window_class.hCursor = LoadCursor(NULL, IDC_ARROW);
-    window_class.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
+    window_class.hbrBackground = NULL;
     window_class.lpszClassName = GTV_SUGGEST_OVERLAY_CLASS;
     if (!RegisterClassW(&window_class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
         return FALSE;
@@ -274,12 +281,21 @@ BOOL gtv_suggest_overlay_init(HINSTANCE instance, HWND owner) {
     s_overlay.hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                                      GTV_SUGGEST_OVERLAY_CLASS, L"GoTV",
                                      WS_POPUP, 0, 0, 1, 1, owner, NULL, instance, NULL);
-    if (s_overlay.hwnd) s_overlay.dpi = overlay_dpi();
+    if (s_overlay.hwnd) {
+        gtv_ui_gdip_acquire();
+        gtv_ui_register_themed_window(s_overlay.hwnd);
+        gtv_ui_apply_popup_corner(s_overlay.hwnd);
+        s_overlay.dpi = overlay_dpi();
+    }
     return s_overlay.hwnd != NULL;
 }
 
 void gtv_suggest_overlay_cleanup(void) {
-    if (s_overlay.hwnd && IsWindow(s_overlay.hwnd)) DestroyWindow(s_overlay.hwnd);
+    if (s_overlay.hwnd) {
+        gtv_ui_unregister_themed_window(s_overlay.hwnd);
+        if (IsWindow(s_overlay.hwnd)) DestroyWindow(s_overlay.hwnd);
+        gtv_ui_gdip_release();
+    }
     s_overlay.hwnd = NULL;
     if (s_overlay.font) DeleteObject(s_overlay.font);
     s_overlay.font = NULL;

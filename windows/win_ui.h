@@ -70,6 +70,7 @@ int   gtv_ui_scale_hwnd(int px, HWND hwnd);
 HFONT gtv_ui_make_font(int pt_px, int weight, UINT dpi);
 HFONT gtv_ui_make_font_face(int pt_px, int weight, UINT dpi, const wchar_t *face);
 void  gtv_ui_apply_dwm_frame(HWND hwnd, BOOL use_sidebar_caption);
+void  gtv_ui_apply_popup_corner(HWND hwnd);
 void  gtv_ui_apply_control_theme(HWND hwnd);
 void  gtv_ui_center_rect(int w, int h, int *out_x, int *out_y);
 
@@ -152,6 +153,82 @@ void gtv_ui_draw_tabs(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
                       const GtvUiTabItem *items, int count,
                       int active_index, int hover_id,
                       GtvUiTabsStyle style, HFONT font, UINT dpi);
+
+/* ---- Scrollable list & scrollbar helper ---- */
+typedef struct {
+    int      total;
+    int      visible_rows;
+    int      scroll_pos;
+    int      selected;
+    int      wheel_accum;
+    RECT     sb_rc;
+    gboolean sb_drag;
+} GtvUiScrollList;
+
+void     gtv_ui_list_reset(GtvUiScrollList *ls);
+void     gtv_ui_list_clamp(GtvUiScrollList *ls);
+void     gtv_ui_list_ensure_visible(GtvUiScrollList *ls, int index);
+gboolean gtv_ui_list_wheel(GtvUiScrollList *ls, int wheel_delta, int step_px);
+gboolean gtv_ui_list_sb_down(GtvUiScrollList *ls, HWND hwnd, POINT pt);
+gboolean gtv_ui_list_sb_move(GtvUiScrollList *ls, POINT pt);
+gboolean gtv_ui_list_sb_up(GtvUiScrollList *ls);
+int      gtv_ui_list_draw_scrollbar(GpGraphics *g, const GtvUiPalette *pal,
+                                    GtvUiScrollList *ls, GtvUiHitList *hits,
+                                    int hit_id, int hover_id,
+                                    RECT area, UINT dpi);
+void     gtv_ui_list_draw_row_bg(GpGraphics *g, const GtvUiPalette *pal,
+                                 RECT row_rc, gboolean selected, gboolean hovered,
+                                 UINT dpi);
+
+/* ---- Toast / inline status banner ---- */
+typedef enum {
+    GTV_UI_TOAST_INFO    = 0,
+    GTV_UI_TOAST_SUCCESS = 1,
+    GTV_UI_TOAST_WARNING = 2,
+    GTV_UI_TOAST_ERROR   = 3
+} GtvUiToastKind;
+
+typedef struct {
+    char           text[256];
+    GtvUiToastKind kind;
+    DWORD          expire_tick;
+    gboolean       visible;
+} GtvUiToast;
+
+void     gtv_ui_toast_show(GtvUiToast *toast, HWND hwnd, UINT_PTR timer_id,
+                           const char *utf8, GtvUiToastKind kind, UINT duration_ms);
+gboolean gtv_ui_toast_tick(GtvUiToast *toast, HWND hwnd, UINT_PTR timer_id);
+void     gtv_ui_toast_clear(GtvUiToast *toast, HWND hwnd, UINT_PTR timer_id);
+void     gtv_ui_draw_toast(GpGraphics *g, HDC hdc, const GtvUiPalette *pal,
+                           const GtvUiToast *toast, RECT area, HFONT font, UINT dpi);
+void     gtv_ui_draw_toast_dc(HDC hdc, const GtvUiPalette *pal,
+                              const GtvUiToast *toast, RECT area, HFONT font, UINT dpi);
+
+/* ---- Searchable dropdown helper ---- */
+typedef struct {
+    gboolean        open;
+    char            query[64];
+    RECT            anchor_rc;
+    RECT            drop_rc;
+    GtvUiScrollList list;
+    HWND            search_hwnd;
+    HFONT           search_font;
+    HBRUSH          search_brush;
+    ARGB            search_brush_bg;
+    WNDPROC         search_orig_proc;
+    UINT            edit_ctl_id;
+} GtvUiDropdown;
+
+void     gtv_ui_dropdown_init(GtvUiDropdown *dd, UINT edit_ctl_id);
+void     gtv_ui_dropdown_destroy(GtvUiDropdown *dd);
+void     gtv_ui_dropdown_open(GtvUiDropdown *dd);
+void     gtv_ui_dropdown_close(GtvUiDropdown *dd, HWND parent);
+void     gtv_ui_dropdown_sync_edit(GtvUiDropdown *dd, HWND parent,
+                                   const RECT *srch_rc, const char *placeholder_u8,
+                                   UINT dpi);
+gboolean gtv_ui_dropdown_handle_command(GtvUiDropdown *dd, WPARAM wp);
+HBRUSH   gtv_ui_dropdown_ctlcolor(GtvUiDropdown *dd, HDC hdc, HWND ctl);
+gboolean gtv_ui_dropdown_keydown(GtvUiDropdown *dd, WPARAM vk);
 
 /* ---- Owner-draw Win32 control bridge (GDI+ anti-aliased) ---- */
 void gtv_ui_enable_button_hover(HWND button_hwnd);

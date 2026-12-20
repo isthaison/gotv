@@ -1,59 +1,81 @@
-/* Keyboard (Win+Space) manager dialog.
+/* Keyboard (Win+Space) manager window — modern Dark/Light Win32 + GDI+ UI
+ * powered by windows/win_ui.{h,c}.
  *
- * Two dialogs:
- *   IDD_KEYBOARD_DIALOG  - the user's keyboard list in switcher order, with
- *                          add / remove / move up / move down, plus
- *                          "Mac dinh" to get GoTV's setup back.
- *   IDD_KBD_ADD_DIALOG   - picker for one language's available keyboards.
+ * Uses two underline tabs in one window:
+ *   Tab 0: Current Win+Space keyboard list (reorder up/down, remove, default, save)
+ *   Tab 1: Add keyboard picker (language pills + available keyboards list)
  *
- * The list order IS the Win+Space order, so moving a row up/down is all it
- * takes to reorder the switcher. Saving writes the whole list back with
- * Set-WinUserLanguageList and reads it back, so a keyboard Windows refuses
- * is reported instead of disappearing silently.
- *
- * Reading and writing both spawn powershell (~1s), so both run on a worker
- * thread that posts the finished job back to the dialog. The dialog only
- * ever touches the list from WM_KBD_DONE, never from the worker. */
+ * Reading and writing still run on a GLib worker thread posting WM_KBD_DONE
+ * back to the UI thread, so the window stays responsive while PowerShell runs. */
 #include "keyboard.h"
 #include "input_setup.h"
 #include "resource.h"
+#include "win_ui.h"
 #include "win_utf.h"
 #include "engine.h"
 
 #include <windows.h>
-#include <commctrl.h>
 #include <wchar.h>
 #include <glib.h>
 
-/* Private to this file: worker -> dialog. */
-#define WM_KBD_DONE (WM_APP + 40)
-
+#define WM_KBD_DONE     (WM_APP + 40)
+#define TIMER_KBD_TOAST 4201
 #define GTV_KBD_MAX_LANGS 64
 
+enum {
+    KBD_TAB_CURRENT = 0,
+    KBD_TAB_ADD     = 1
+};
+
+enum {
+    HIT_KBD_NONE = 0,
+    HIT_KBD_TAB_CURRENT = 10,
+    HIT_KBD_TAB_ADD     = 11,
+    HIT_KBD_UP          = 20,
+    HIT_KBD_DOWN        = 21,
+    HIT_KBD_REMOVE      = 22,
+    HIT_KBD_DEFAULT     = 23,
+    HIT_KBD_SAVE        = 24,
+    HIT_KBD_CLOSE       = 25,
+    HIT_KBD_SB_CUR      = 26,
+    HIT_KBD_ADD_CONFIRM = 30,
+    HIT_KBD_SB_ADD      = 31,
+    HIT_KBD_LANG_BASE   = 100,   /* + 0..63 */
+    HIT_KBD_ROW_BASE    = 1000,  /* + 0..N */
+    HIT_KBD_AVAIL_BASE  = 2000   /* + 0..N */
+};
+
 typedef struct {
-    HWND          hwnd;
-    GtvKbdList   *list;   /* read target, or the list to save */
-    gboolean      is_save;
-    gboolean      ok;
-    gchar        *error;
+    HWND        hwnd;
+    GtvKbdList *list;
+    gboolean    is_save;
+    gboolean    ok;
+    gchar      *error;
 } KbdJob;
 
 typedef struct {
-    GtvKbdList *working;  /* what the user is editing */
-    gboolean    dirty;
-    gboolean    busy;    /* a powershell job is in flight */
+    GtvKbdList     *working;
+    gboolean        dirty;
+    gboolean        busy;
+    int             active_tab;
+    int             hover_id;
+    GtvUiHit        hits[160];
+    GtvUiHitList    hit_list;
+    GtvUiScrollList cur_list;
+    GtvUiScrollList add_list;
+    LANGID          langids[GTV_KBD_MAX_LANGS];
+    gchar          *lang_labels[GTV_KBD_MAX_LANGS];
+    guint           n_langids;
+    int             sel_lang;
+    GPtrArray      *choices;     /* GtvKbdChoice* */
+    GPtrArray      *avail_idx;   /* indices into choices not yet in working */
+    GtvUiToast      toast;
+    gchar          *status_text;
 } KbdState;
 
-static void msg_box(HWND hwnd, const gchar *utf8, UINT flags) {
-    gunichar2 *w = g_utf8_to_utf16(utf8 ? utf8 : "", -1, NULL, NULL, NULL);
-    gunichar2 *t = g_utf8_to_utf16("GoTV", -1, NULL, NULL, NULL);
-    if (w && t)
-        MessageBoxW(hwnd, (LPCWSTR)w, (LPCWSTR)t, flags);
-    g_free(w);
-    g_free(t);
-}
+static HWND s_hwndKbd = NULL;
 
-static int ask(HWND hwnd, const gchar *utf8) {
+static int ask_yesno(HWND hwnd, const gchar *utf8) {
     gunichar2 *w = g_utf8_to_utf16(utf8 ? utf8 : "", -1, NULL, NULL, NULL);
     gunichar2 *t = g_utf8_to_utf16("GoTV", -1, NULL, NULL, NULL);
     int r = IDCANCEL;
@@ -69,10 +91,7 @@ static int cmp_langid(gconstpointer a, gconstpointer b) {
 }
 
 /* --------------------------------------------------------------- workers */
-
 static void job_post(KbdJob *job) {
-    /* If the dialog is already gone the post fails and the job is dropped;
-     * freeing it here would race the dialog's own free on the happy path. */
     PostMessageW(job->hwnd, WM_KBD_DONE, 0, (LPARAM)job);
 }
 
@@ -100,9 +119,6 @@ static gpointer worker_write(gpointer data) {
     if (!job->ok) {
         if (err) job->error = g_strdup(err->message);
     } else {
-        /* Windows groups each language's keyboards together, so the saved
-         * order is not necessarily the order the user arranged. Re-read so
-         * the list shows what the switcher really ended up with. */
         GError *reload_err = NULL;
         if (!gtv_kbd_list_load(job->list, &reload_err))
             g_clear_error(&reload_err);
@@ -112,11 +128,11 @@ static gpointer worker_write(gpointer data) {
     return NULL;
 }
 
-static void run_job(HWND hwnd, GThreadFunc fn) {
+static void run_read_job(HWND hwnd) {
     KbdJob *job = g_new0(KbdJob, 1);
     job->hwnd = hwnd;
     job->list = gtv_kbd_list_new();
-    GThread *th = g_thread_new("gtv-kbd", fn, job);
+    GThread *th = g_thread_new("gtv-kbd", worker_read, job);
     if (!th) {
         job_free(job);
         return;
@@ -124,451 +140,622 @@ static void run_job(HWND hwnd, GThreadFunc fn) {
     g_thread_unref(th);
 }
 
-/* ------------------------------------------------------------------ list */
-
-static void list_columns(HWND list) {
-    SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0,
-                 LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER);
-    struct { const char *text; int width; } cols[] = {
-        { "Bàn phím", 112 },
-        { "Ngôn ngữ", 92 },
-    };
-    for (int i = 0; i < 2; i++) {
-        gunichar2 *w = g_utf8_to_utf16(cols[i].text, -1, NULL, NULL, NULL);
-        LVCOLUMNW col = {0};
-        col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-        col.pszText = (LPWSTR)w;
-        col.cx = cols[i].width;
-        col.iSubItem = i;
-        SendMessageW(list, LVM_INSERTCOLUMNW, (WPARAM)i, (LPARAM)&col);
-        g_free(w);
-    }
+/* ------------------------------------------------------- add-tab helpers */
+static void kbd_clear_langs(KbdState *st) {
+    for (guint i = 0; i < st->n_langids; i++)
+        g_clear_pointer(&st->lang_labels[i], g_free);
+    st->n_langids = 0;
 }
 
-static void status_set(HWND hwnd, const gchar *utf8) {
-    gtv_win_set_dlg_item_text(hwnd, IDC_KBD_STATUS, utf8 ? utf8 : "");
-}
-
-static void list_select(HWND list, int row) {
-    LVITEMW item = {0};
-    item.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
-    item.state = LVIS_SELECTED | LVIS_FOCUSED;
-    SendMessageW(list, LVM_SETITEMSTATE, (WPARAM)row, (LPARAM)&item);
-    SendMessageW(list, LVM_ENSUREVISIBLE, (WPARAM)row, FALSE);
-}
-
-static void list_fill(HWND hwnd) {
-    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    HWND list = GetDlgItem(hwnd, IDC_KBD_LIST);
-    int sel = (int)SendMessageW(list, LVM_GETNEXTITEM, (WPARAM)-1, (LPARAM)LVNI_SELECTED);
-    SendMessageW(list, LVM_DELETEALLITEMS, 0, 0);
-    if (!st) return;
-    for (guint i = 0; i < st->working->items->len; i++) {
-        const GtvKbd *k = &g_array_index(st->working->items, GtvKbd, i);
-        gchar *name = gtv_kbd_tip_name(k->tip);
-        LVITEMW item = {0};
-        item.mask = LVIF_TEXT;
-        item.iItem = (int)i;
-        gunichar2 *wn = g_utf8_to_utf16(name ? name : k->tip, -1, NULL, NULL, NULL);
-        item.pszText = (LPWSTR)(wn ? wn : L"");
-        SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
-        g_free(wn);
-        g_free(name);
-        gunichar2 *wl = g_utf8_to_utf16(k->lang, -1, NULL, NULL, NULL);
-        item.iSubItem = 1;
-        item.pszText = (LPWSTR)(wl ? wl : L"");
-        SendMessageW(list, LVM_SETITEMTEXTW, (WPARAM)i, (LPARAM)&item);
-        g_free(wl);
-    }
-    if (sel >= 0 && sel < (int)st->working->items->len) list_select(list, sel);
-}
-
-static int list_selected(HWND hwnd) {
-    return (int)SendMessageW(GetDlgItem(hwnd, IDC_KBD_LIST),
-                             LVM_GETNEXTITEM, (WPARAM)-1, (LPARAM)LVNI_SELECTED);
-}
-
-/* ----------------------------------------------------------- add dialog */
-
-typedef struct {
-    GtvKbdList *working;          /* borrowed: appended to directly */
-    LANGID      langids[GTV_KBD_MAX_LANGS];
-    guint       n_langids;
-    GPtrArray  *choices;          /* GtvKbdChoice* for the shown language */
-} AddState;
-
-static LANGID add_langid(AddState *st, int index) {
-    if (index < 0 || (guint)index >= st->n_langids) return 0;
-    return st->langids[index];
-}
-
-/* Rows already present in the list are hidden: adding one again is a no-op
- * that only makes the list harder to read. avail_rows is the number of
- * visible rows so a view row can be mapped back to a choice. */
-static guint avail_fill(HWND hwnd) {
-    AddState *st = (AddState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    HWND list = GetDlgItem(hwnd, IDC_KBD_AVAIL);
-    SendMessageW(list, LVM_DELETEALLITEMS, 0, 0);
-    if (!st) return 0;
+static void kbd_refresh_avail(KbdState *st) {
     g_clear_pointer(&st->choices, gtv_kbd_choices_free);
-    int idx = (int)SendMessageW(GetDlgItem(hwnd, IDC_KBD_LANG), CB_GETCURSEL, 0, 0);
-    LANGID langid = add_langid(st, idx);
-    if (!langid) return 0;
+    if (!st->avail_idx) st->avail_idx = g_ptr_array_new();
+    else g_ptr_array_set_size(st->avail_idx, 0);
+
+    if (st->sel_lang < 0 || (guint)st->sel_lang >= st->n_langids) {
+        st->add_list.total = 0;
+        st->add_list.selected = -1;
+        gtv_ui_list_clamp(&st->add_list);
+        return;
+    }
+    LANGID langid = st->langids[st->sel_lang];
     st->choices = gtv_kbd_choices_for_langid(langid);
-    guint rows = 0;
-    for (guint i = 0; i < st->choices->len; i++) {
-        const GtvKbdChoice *c = g_ptr_array_index(st->choices, i);
-        if (gtv_kbd_list_has(st->working, c->tip)) continue;
-        LVITEMW item = {0};
-        item.mask = LVIF_TEXT;
-        item.iItem = (int)rows;
-        gunichar2 *w = g_utf8_to_utf16(c->name ? c->name : c->tip, -1, NULL, NULL, NULL);
-        item.pszText = (LPWSTR)(w ? w : L"");
-        SendMessageW(list, LVM_INSERTITEMW, 0, (LPARAM)&item);
-        g_free(w);
-        rows++;
+    if (st->choices) {
+        for (guint i = 0; i < st->choices->len; i++) {
+            const GtvKbdChoice *c = g_ptr_array_index(st->choices, i);
+            if (gtv_kbd_list_has(st->working, c->tip)) continue;
+            g_ptr_array_add(st->avail_idx, GUINT_TO_POINTER(i));
+        }
     }
-    if (rows) list_select(list, 0);
-    return rows;
+    st->add_list.total = (int)st->avail_idx->len;
+    if (st->add_list.selected >= st->add_list.total)
+        st->add_list.selected = st->add_list.total > 0 ? 0 : -1;
+    if (st->add_list.selected < 0 && st->add_list.total > 0)
+        st->add_list.selected = 0;
+    gtv_ui_list_clamp(&st->add_list);
 }
 
-/* Map a visible row back to its GtvKbdChoice. */
-static const GtvKbdChoice *avail_pick(AddState *st, int row) {
-    if (!st->choices || row < 0) return NULL;
-    guint seen = 0;
-    for (guint i = 0; i < st->choices->len; i++) {
-        const GtvKbdChoice *c = g_ptr_array_index(st->choices, i);
-        if (gtv_kbd_list_has(st->working, c->tip)) continue;
-        if (seen == (guint)row) return c;
-        seen++;
+static void kbd_rebuild_langs(KbdState *st) {
+    kbd_clear_langs(st);
+    const LANGID VI = 0x042a;
+    GArray *ids = g_array_new(FALSE, FALSE, sizeof(LANGID));
+    gtv_kbd_langids_of(st->working, ids);
+    gboolean has_vi = FALSE;
+    for (guint i = 0; i < ids->len; i++)
+        if (g_array_index(ids, LANGID, i) == VI) has_vi = TRUE;
+    if (!has_vi) g_array_append_val(ids, VI);
+    g_array_sort(ids, (GCompareFunc)cmp_langid);
+
+    int vi_row = -1;
+    for (guint i = 0; i < ids->len && st->n_langids < GTV_KBD_MAX_LANGS; i++) {
+        LANGID id = g_array_index(ids, LANGID, i);
+        WCHAR name[48] = {0};
+        GetLocaleInfoW((LCID)id, LOCALE_SENGLANGUAGE, name, 48);
+        if (!name[0]) _snwprintf(name, 48, L"0x%04x", (unsigned)id);
+        if (id == VI) {
+            wcscat_s(name, 48, L" (GoTV)");
+            vi_row = (int)st->n_langids;
+        }
+        st->langids[st->n_langids] = id;
+        st->lang_labels[st->n_langids] = g_utf16_to_utf8((const gunichar2 *)name, -1, NULL, NULL, NULL);
+        st->n_langids++;
     }
-    return NULL;
+    g_array_free(ids, TRUE);
+    st->sel_lang = (vi_row >= 0) ? vi_row : 0;
+    kbd_refresh_avail(st);
 }
 
-static void on_avail_add(HWND hwnd) {
-    AddState *st = (AddState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    if (!st) return;
-    int sel = (int)SendMessageW(GetDlgItem(hwnd, IDC_KBD_AVAIL),
-                                LVM_GETNEXTITEM, (WPARAM)-1, (LPARAM)LVNI_SELECTED);
-    const GtvKbdChoice *pick = avail_pick(st, sel);
-    if (!pick) return;
-    LANGID langid = add_langid(st, (int)SendMessageW(GetDlgItem(hwnd, IDC_KBD_LANG),
-                                                      CB_GETCURSEL, 0, 0));
-    if (!langid) return;
-    /* Reuse the tag the list already uses for this language: Windows accepts
-     * both "vi" and "vi-VN", and a new spelling would rebuild the language
-     * as a second entry. Only a genuinely new language needs a fresh tag. */
+static void kbd_add_selected(HWND hwnd, KbdState *st) {
+    if (!st || st->busy || !st->choices || !st->avail_idx) return;
+    if (st->add_list.selected < 0 || (guint)st->add_list.selected >= st->avail_idx->len) return;
+    if (st->sel_lang < 0 || (guint)st->sel_lang >= st->n_langids) return;
+    guint cidx = GPOINTER_TO_UINT(g_ptr_array_index(st->avail_idx, (guint)st->add_list.selected));
+    if (cidx >= st->choices->len) return;
+    const GtvKbdChoice *pick = g_ptr_array_index(st->choices, cidx);
+    LANGID langid = st->langids[st->sel_lang];
     gchar *lang = gtv_kbd_existing_tag(st->working, langid);
     if (!lang) lang = gtv_kbd_tag_for_langid(langid);
     if (!lang) return;
     gtv_kbd_list_add(st->working, lang, pick->tip);
     g_free(lang);
-    /* Stay open so several keyboards can be added in a row. */
-    avail_fill(hwnd);
-}
-
-static INT_PTR CALLBACK AddDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    switch (msg) {
-        case WM_INITDIALOG: {
-            AddState *st = (AddState *)lParam;
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)st);
-            gtv_win_set_window_text(hwnd, "GoTV - Thêm bàn phím");
-
-            /* Offer the languages already in the list, plus Vietnamese: that
-             * is where GoTV lives, even if the vi language was removed.
-             * Derived from the parent list (no extra powershell call). */
-            const LANGID VI = 0x042a;
-            GArray *ids = g_array_new(FALSE, FALSE, sizeof(LANGID));
-            gtv_kbd_langids_of(st->working, ids);
-            gboolean has_vi = FALSE;
-            for (guint i = 0; i < ids->len; i++)
-                if (g_array_index(ids, LANGID, i) == VI) has_vi = TRUE;
-            if (!has_vi) g_array_append_val(ids, VI);
-            g_array_sort(ids, (GCompareFunc)cmp_langid);
-
-            HWND combo = GetDlgItem(hwnd, IDC_KBD_LANG);
-            int vi_row = -1;
-            for (guint i = 0; i < ids->len && i < GTV_KBD_MAX_LANGS; i++) {
-                LANGID id = g_array_index(ids, LANGID, i);
-                WCHAR name[48] = {0};
-                GetLocaleInfoW((LCID)id, LOCALE_SENGLANGUAGE, name, 48);
-                if (!name[0]) _snwprintf(name, 48, L"0x%04x", (unsigned)id);
-                if (id == VI) { wcscat_s(name, 48, L" (GoTV)"); vi_row = (int)st->n_langids; }
-                st->langids[st->n_langids++] = id;
-                gchar *u8 = g_utf16_to_utf8((const gunichar2 *)name, -1, NULL, NULL, NULL);
-                gunichar2 *w = g_utf8_to_utf16(u8 ? u8 : "", -1, NULL, NULL, NULL);
-                if (w) { SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)w); g_free(w); }
-                g_free(u8);
-            }
-            g_array_free(ids, TRUE);
-
-            /* Default to Vietnamese: the language GoTV types in. */
-            SendMessageW(combo, CB_SETCURSEL, (WPARAM)(vi_row >= 0 ? vi_row : 0), 0);
-            if (SendMessageW(combo, CB_GETCURSEL, 0, 0) == CB_ERR)
-                SendMessageW(combo, CB_SETCURSEL, 0, 0);
-
-            list_columns(GetDlgItem(hwnd, IDC_KBD_AVAIL));
-            SendMessageW(GetDlgItem(hwnd, IDC_KBD_AVAIL), LVM_SETCOLUMNWIDTH, 0, 226);
-            avail_fill(hwnd);
-            return TRUE;
-        }
-        case WM_COMMAND: {
-            int id = LOWORD(wParam);
-            if (id == IDC_KBD_LANG && HIWORD(wParam) == CBN_SELCHANGE) {
-                avail_fill(hwnd);
-                return TRUE;
-            }
-            if (id == IDC_KBD_AVAIL_ADD) { on_avail_add(hwnd); return TRUE; }
-            if (id == IDCANCEL || id == IDOK) { EndDialog(hwnd, IDOK); return TRUE; }
-            break;
-        }
-        case WM_NOTIFY: {
-            /* Double-click a row = add it, like the Windows language list. */
-            LPNMHDR hdr = (LPNMHDR)lParam;
-            if (hdr && hdr->idFrom == IDC_KBD_AVAIL && hdr->code == NM_DBLCLK) {
-                on_avail_add(hwnd);
-                return TRUE;
-            }
-            break;
-        }
-        case WM_CLOSE:
-            EndDialog(hwnd, IDCANCEL);
-            return TRUE;
-    }
-    return FALSE;
-}
-
-/* ------------------------------------------------------------ main dialog */
-
-static void set_busy(HWND hwnd, gboolean busy) {
-    static const int ids[] = { IDC_KBD_UP, IDC_KBD_DOWN, IDC_KBD_REMOVE,
-                               IDC_KBD_ADD, IDC_KBD_DEFAULT, IDC_KBD_CLOSE };
-    for (guint i = 0; i < G_N_ELEMENTS(ids); i++)
-        EnableWindow(GetDlgItem(hwnd, ids[i]), !busy);
-}
-
-static void on_move(HWND hwnd, gint delta) {
-    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    if (!st) return;
-    int sel = list_selected(hwnd);
-    gint target = sel + delta;
-    if (sel < 0 || target < 0 || target >= (gint)st->working->items->len) return;
-    gtv_kbd_list_move(st->working, (guint)sel, (guint)target);
     st->dirty = TRUE;
-    list_fill(hwnd);
+    st->cur_list.total = (int)st->working->items->len;
+    kbd_refresh_avail(st);
+    gtv_ui_toast_show(&st->toast, hwnd, TIMER_KBD_TOAST,
+                      gtv_i18n("Đã thêm bàn phím — bấm \"Lưu\" để áp dụng.",
+                               "Keyboard added — click \"Save\" to apply."),
+                      GTV_UI_TOAST_SUCCESS, 2500);
+    InvalidateRect(hwnd, NULL, FALSE);
 }
 
-static void on_remove(HWND hwnd) {
-    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    if (!st) return;
-    int sel = list_selected(hwnd);
-    if (sel < 0) return;
-    if (st->working->items->len <= 1) {
-        msg_box(hwnd,
-                gtv_i18n("Cần ít nhất một bàn phím.\n"
-                         "Windows không cho phép Win+Space không có gì để chuyển.",
-                         "At least one keyboard is required.\n"
-                         "Windows does not allow an empty keyboard list."),
-                MB_OK | MB_ICONWARNING);
-        return;
+/* --------------------------------------------------------------- actions */
+static void kbd_set_status(KbdState *st, const char *msg) {
+    g_free(st->status_text);
+    st->status_text = msg ? g_strdup(msg) : NULL;
+}
+
+static void kbd_start_save(HWND hwnd, KbdState *st) {
+    if (!st || st->busy) return;
+    if (LOWORD((ULONG_PTR)GetKeyboardLayout(0)) == 0x042a)
+        ActivateKeyboardLayout((HKL)(ULONG_PTR)0x04090409, 0);
+    KbdJob *job = g_new0(KbdJob, 1);
+    job->hwnd = hwnd;
+    job->list = gtv_kbd_list_new();
+    gtv_kbd_list_copy(job->list, st->working);
+    job->is_save = TRUE;
+    st->busy = TRUE;
+    kbd_set_status(st, gtv_i18n("Đang lưu danh sách bàn phím...", "Saving keyboard list..."));
+    InvalidateRect(hwnd, NULL, FALSE);
+    GThread *th = g_thread_new("gtv-kbd-save", worker_write, job);
+    if (th) g_thread_unref(th);
+    else {
+        job_free(job);
+        st->busy = FALSE;
+        kbd_set_status(st, gtv_i18n("Không tạo được luồng lưu.", "Could not create save worker."));
+        InvalidateRect(hwnd, NULL, FALSE);
     }
-    g_array_remove_index(st->working->items, sel);
-    st->dirty = TRUE;
-    list_fill(hwnd);
 }
 
-static void on_default(HWND hwnd) {
-    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    if (!st) return;
-    if (ask(hwnd,
-            gtv_i18n("Khôi phục mặc định của GoTV?\n\n"
-                     "Anh (US) + Tiếng Việt (GoTV).\n"
-                     "Các bàn phím khác bạn đã thêm sẽ bị gỡ.",
-                     "Restore GoTV defaults?\n\n"
-                     "English (US) + Vietnamese (GoTV).\n"
-                     "Other keyboards you added will be removed.")) != IDYES)
-        return;
-    gtv_kbd_list_set_default(st->working);
-    st->dirty = TRUE;
-    list_fill(hwnd);
-    status_set(hwnd, gtv_i18n("Đã đưa về mặc định — bấm \"Đóng\" để lưu.",
-                              "Restored to defaults — click \"Close\" to save."));
-}
-
-static void on_add(HWND hwnd) {
-    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    if (!st) return;
-    /* The picker appends to the working list directly, so snapshot it to be
-     * able to tell afterwards whether anything was actually added. */
-    GtvKbdList *before = gtv_kbd_list_new();
-    gtv_kbd_list_copy(before, st->working);
-    AddState add = {0};
-    add.working = st->working;
-    DialogBoxParamW(GetModuleHandle(NULL), MAKEINTRESOURCEW(IDD_KBD_ADD_DIALOG),
-                   hwnd, AddDlgProc, (LPARAM)&add);
-    g_clear_pointer(&add.choices, gtv_kbd_choices_free);
-    if (!gtv_kbd_list_equals(before, st->working)) {
-        st->dirty = TRUE;
-        status_set(hwnd, gtv_i18n("Đã thêm bàn phím — bấm \"Đóng\" để lưu.",
-                                  "Keyboard added — click \"Close\" to save."));
-    }
-    gtv_kbd_list_free(before);
-    list_fill(hwnd);
-}
-
-static void on_close(HWND hwnd) {
-    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    /* set_busy disables the buttons, but WM_CLOSE still arrives (X button,
-     * Alt+F4): ignore it rather than start a second concurrent save. */
+static void kbd_on_close(HWND hwnd, KbdState *st) {
     if (st && st->busy) return;
     if (st && st->dirty) {
-        if (ask(hwnd,
-                gtv_i18n("Lưu danh sách bàn phím mới?\n\n"
-                         "Chọn \"Có\" để lưu, \"Không\" để bỏ qua.",
-                         "Save new keyboard list?\n\n"
-                         "Select \"Yes\" to save, \"No\" to discard.")) != IDYES) {
-            EndDialog(hwnd, IDCANCEL);
+        if (ask_yesno(hwnd,
+                      gtv_i18n("Lưu danh sách bàn phím mới?\n\n"
+                               "Chọn \"Có\" để lưu, \"Không\" để bỏ qua.",
+                               "Save new keyboard list?\n\n"
+                               "Select \"Yes\" to save, \"No\" to discard.")) == IDYES) {
+            kbd_start_save(hwnd, st);
             return;
         }
-        /* Release any active 0x042a HKL on the UI thread before the worker
-         * resets and unloads stale Vietnamese layouts around Set-WinUserLanguageList. */
-        if (LOWORD((ULONG_PTR)GetKeyboardLayout(0)) == 0x042a) {
-            ActivateKeyboardLayout((HKL)(ULONG_PTR)0x04090409, 0);
-        }
-        /* Save a snapshot so the worker never touches the dialog's list, and
-         * keep the dialog open (buttons disabled) until WM_KBD_DONE. */
-        KbdJob *job = g_new0(KbdJob, 1);
-        job->hwnd = hwnd;
-        job->list = gtv_kbd_list_new();
-        gtv_kbd_list_copy(job->list, st->working);
-        job->is_save = TRUE;
-        st->busy = TRUE;
-        set_busy(hwnd, TRUE);
-        status_set(hwnd, gtv_i18n("Đang lưu danh sách bàn phím...", "Saving keyboard list..."));
-        GThread *th = g_thread_new("gtv-kbd-save", worker_write, job);
-        if (th) g_thread_unref(th);
-        else {
-            job_free(job);
-            st->busy = FALSE;
-            set_busy(hwnd, FALSE);
-            status_set(hwnd, gtv_i18n("Không tạo được luồng lưu.", "Could not create save worker."));
-        }
-        return;
     }
-    EndDialog(hwnd, IDOK);
+    DestroyWindow(hwnd);
 }
 
-static INT_PTR CALLBACK KbdDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    switch (msg) {
-        case WM_INITDIALOG: {
-            struct { int id; const char *text; } labels[] = {
-                { IDC_KBD_LBL_CURRENT, gtv_i18n("Danh sách bàn phím (thứ tự Win+Space)", "Keyboard list (Win+Space order)") },
-                { IDC_KBD_UP, gtv_i18n("Lên", "Up") },
-                { IDC_KBD_DOWN, gtv_i18n("Xuống", "Down") },
-                { IDC_KBD_REMOVE, gtv_i18n("Xóa", "Remove") },
-                { IDC_KBD_ADD, gtv_i18n("Thêm...", "Add...") },
-                { IDC_KBD_DEFAULT, gtv_i18n("Mặc định", "Default") },
-                { IDC_KBD_CLOSE, gtv_i18n("Đóng", "Close") },
-            };
-            gtv_win_set_window_text(hwnd, gtv_i18n("GoTV - Bàn phím", "GoTV - Keyboards"));
-            for (guint i = 0; i < G_N_ELEMENTS(labels); i++)
-                gtv_win_set_dlg_item_text(hwnd, labels[i].id, labels[i].text);
+/* ----------------------------------------------------------------- paint */
+static void paint_kbd_window(HWND hwnd, KbdState *st, HDC out_hdc, int cw, int ch) {
+    UINT dpi = gtv_ui_dpi(hwnd);
+    GtvUiCanvas cv;
+    if (!gtv_ui_canvas_begin(&cv, out_hdc, cw, ch)) return;
+    HDC mem = cv.mem_dc;
+    GpGraphics *g = cv.g;
+    const GtvUiPalette *pal = gtv_ui_palette();
 
-            KbdState *st = g_new0(KbdState, 1);
-            st->working = gtv_kbd_list_new();
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)st);
+    gtv_ui_hit_reset(&st->hit_list);
+    gtv_ui_fill_round_rect(g, 0, 0, (REAL)cw, (REAL)ch, 0, pal->bg, 0);
 
-            list_columns(GetDlgItem(hwnd, IDC_KBD_LIST));
-            SendMessageW(GetDlgItem(hwnd, IDC_KBD_LIST), LVM_SETCOLUMNWIDTH, 0, 112);
-            SendMessageW(GetDlgItem(hwnd, IDC_KBD_LIST), LVM_SETCOLUMNWIDTH, 1, 92);
+    HFONT f_tab = gtv_ui_make_font(13, FW_SEMIBOLD, dpi);
+    HFONT f_hdr = gtv_ui_make_font(12, FW_SEMIBOLD, dpi);
+    HFONT f_txt = gtv_ui_make_font(12, FW_NORMAL, dpi);
+    HFONT f_sub = gtv_ui_make_font(11, FW_NORMAL, dpi);
+    HFONT f_btn = gtv_ui_make_font(12, FW_MEDIUM, dpi);
 
-            set_busy(hwnd, TRUE);
-            status_set(hwnd, gtv_i18n("Đang đọc danh sách bàn phím...", "Reading keyboard list..."));
-            run_job(hwnd, worker_read);
+    int pad = gtv_ui_scale(16, dpi);
+    int gap = gtv_ui_scale(8, dpi);
+    int y = gtv_ui_scale(10, dpi);
 
-            RECT rc, desk;
-            GetWindowRect(hwnd, &rc);
-            GetWindowRect(GetDesktopWindow(), &desk);
-            SetWindowPos(hwnd, HWND_TOP,
-                         (desk.right - (rc.right - rc.left)) / 2,
-                         (desk.bottom - (rc.bottom - rc.top)) / 2,
-                         0, 0, SWP_NOSIZE);
-            return TRUE;
+    /* Top underline tabs */
+    const GtvUiTabItem tabs[2] = {
+        { .label = gtv_i18n("Danh sách Win+Space", "Win+Space List"), .id = HIT_KBD_TAB_CURRENT, .disabled = st->busy },
+        { .label = gtv_i18n("Thêm bàn phím", "Add Keyboard"),         .id = HIT_KBD_TAB_ADD,     .disabled = st->busy },
+    };
+    RECT tab_rc = { pad, y, pad + gtv_ui_scale(320, dpi), y + gtv_ui_scale(34, dpi) };
+    gtv_ui_draw_tabs(g, mem, pal, &st->hit_list, tab_rc, tabs, 2,
+                     st->active_tab, st->hover_id, GTV_UI_TABS_UNDERLINE, f_tab, dpi);
+    y += gtv_ui_scale(44, dpi);
+
+    int btn_h = gtv_ui_scale(32, dpi);
+    int btn_y = ch - pad - btn_h;
+    int toast_h = gtv_ui_scale(28, dpi);
+    int toast_y = btn_y - toast_h - gtv_ui_scale(6, dpi);
+
+    if (st->active_tab == KBD_TAB_CURRENT) {
+        int list_h = toast_y - gtv_ui_scale(8, dpi) - y;
+        if (list_h < gtv_ui_scale(120, dpi)) list_h = gtv_ui_scale(120, dpi);
+        gtv_ui_draw_card(g, pal, pad, y, cw - pad * 2, list_h, dpi);
+
+        int hdr_h = gtv_ui_scale(30, dpi);
+        int col1 = (cw - pad * 2) * 65 / 100;
+        RECT h1 = { pad + gtv_ui_scale(14, dpi), y + gtv_ui_scale(4, dpi), pad + col1, y + hdr_h };
+        RECT h2 = { pad + col1 + gtv_ui_scale(8, dpi), y + gtv_ui_scale(4, dpi), cw - pad - gtv_ui_scale(14, dpi), y + hdr_h };
+        gtv_ui_draw_text_u8(mem, gtv_i18n("Bàn phím", "Keyboard"), &h1, pal->text_secondary, f_hdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        gtv_ui_draw_text_u8(mem, gtv_i18n("Ngôn ngữ", "Language"), &h2, pal->text_secondary, f_hdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        gtv_ui_fill_round_rect(g, (REAL)(pad + gtv_ui_scale(10, dpi)), (REAL)(y + hdr_h),
+                               (REAL)(cw - pad * 2 - gtv_ui_scale(20, dpi)), 1.0f, 0.0f, pal->divider, 0);
+
+        int row_h = gtv_ui_scale(30, dpi);
+        int ry = y + hdr_h + gtv_ui_scale(6, dpi);
+        int body_h = (y + list_h - gtv_ui_scale(8, dpi)) - ry;
+        st->cur_list.visible_rows = body_h > 0 ? (body_h / row_h) : 1;
+        st->cur_list.total = st->working ? (int)st->working->items->len : 0;
+        gtv_ui_list_clamp(&st->cur_list);
+
+        RECT sb_area = { pad, ry, cw - pad - gtv_ui_scale(4, dpi), ry + st->cur_list.visible_rows * row_h };
+        int sb_res = gtv_ui_list_draw_scrollbar(g, pal, &st->cur_list, &st->hit_list,
+                                                HIT_KBD_SB_CUR, st->hover_id, sb_area, dpi);
+
+        if (st->cur_list.total == 0) {
+            RECT erc = { pad + gtv_ui_scale(14, dpi), ry + gtv_ui_scale(6, dpi), cw - pad - gtv_ui_scale(14, dpi), ry + row_h + gtv_ui_scale(6, dpi) };
+            gtv_ui_draw_text_u8(mem, st->busy ? gtv_i18n("Đang đọc danh sách bàn phím...", "Reading keyboard list...")
+                                              : gtv_i18n("Không có bàn phím nào.", "No keyboards found."),
+                                &erc, pal->text_muted, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        } else {
+            for (int r = 0; r < st->cur_list.visible_rows && (st->cur_list.scroll_pos + r) < st->cur_list.total; r++) {
+                int idx = st->cur_list.scroll_pos + r;
+                const GtvKbd *k = &g_array_index(st->working->items, GtvKbd, (guint)idx);
+                int row_y = ry + r * row_h;
+                int hid = HIT_KBD_ROW_BASE + idx;
+                RECT rr = { pad + gtv_ui_scale(8, dpi), row_y, cw - pad - gtv_ui_scale(8, dpi) - sb_res, row_y + row_h };
+                gtv_ui_list_draw_row_bg(g, pal, rr, idx == st->cur_list.selected, st->hover_id == hid, dpi);
+                gchar *name = gtv_kbd_tip_name(k->tip);
+                RECT c1 = { rr.left + gtv_ui_scale(8, dpi), row_y, pad + col1, row_y + row_h };
+                RECT c2 = { pad + col1 + gtv_ui_scale(8, dpi), row_y, rr.right - gtv_ui_scale(8, dpi), row_y + row_h };
+                gtv_ui_draw_text_u8(mem, name ? name : k->tip, &c1, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                gtv_ui_draw_text_u8(mem, k->lang ? k->lang : "", &c2, pal->text_secondary, f_sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                g_free(name);
+                gtv_ui_hit_push(&st->hit_list, rr, hid, !st->busy);
+            }
         }
 
+        gboolean has_sel = !st->busy && st->cur_list.selected >= 0 && st->cur_list.selected < st->cur_list.total;
+        gboolean can_up = has_sel && st->cur_list.selected > 0;
+        gboolean can_dn = has_sel && st->cur_list.selected < st->cur_list.total - 1;
+
+        struct { int id; const char *lbl; gboolean primary; gboolean enabled; } btns[6] = {
+            { HIT_KBD_UP,      gtv_i18n("Lên", "Up"),           FALSE, can_up },
+            { HIT_KBD_DOWN,    gtv_i18n("Xuống", "Down"),       FALSE, can_dn },
+            { HIT_KBD_REMOVE,  gtv_i18n("Xóa", "Remove"),       FALSE, has_sel },
+            { HIT_KBD_DEFAULT, gtv_i18n("Mặc định", "Default"), FALSE, !st->busy },
+            { HIT_KBD_SAVE,    gtv_i18n("Lưu", "Save"),         st->dirty, !st->busy && st->dirty },
+            { HIT_KBD_CLOSE,   gtv_i18n("Đóng", "Close"),       FALSE, !st->busy },
+        };
+        int bw = (cw - pad * 2 - gap * 5) / 6;
+        for (int i = 0; i < 6; i++) {
+            RECT brc = { pad + i * (bw + gap), btn_y, pad + i * (bw + gap) + bw, btn_y + btn_h };
+            gtv_ui_draw_button(g, mem, pal, brc, btns[i].lbl,
+                               btns[i].primary, st->hover_id == btns[i].id,
+                               btns[i].enabled, f_btn, dpi);
+            gtv_ui_hit_push(&st->hit_list, brc, btns[i].id, btns[i].enabled);
+        }
+    } else {
+        /* Tab 1: Add Keyboard */
+        RECT llbl = { pad, y, cw - pad, y + gtv_ui_scale(20, dpi) };
+        gtv_ui_draw_text_u8(mem, gtv_i18n("Chọn ngôn ngữ:", "Language:"), &llbl, pal->text_secondary, f_sub, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        y += gtv_ui_scale(24, dpi);
+
+        int px = pad;
+        int ph = gtv_ui_scale(28, dpi);
+        int pgap = gtv_ui_scale(6, dpi);
+        for (guint i = 0; i < st->n_langids; i++) {
+            const char *lbl = st->lang_labels[i] ? st->lang_labels[i] : "";
+            int pw = gtv_ui_scale(116, dpi);
+            if (px + pw > cw - pad && px > pad) {
+                px = pad;
+                y += ph + pgap;
+            }
+            RECT prc = { px, y, px + pw, y + ph };
+            int hid = HIT_KBD_LANG_BASE + (int)i;
+            gtv_ui_draw_button(g, mem, pal, prc, lbl, (int)i == st->sel_lang,
+                               st->hover_id == hid, !st->busy, f_sub, dpi);
+            gtv_ui_hit_push(&st->hit_list, prc, hid, !st->busy);
+            px += pw + pgap;
+        }
+        y += ph + gtv_ui_scale(12, dpi);
+
+        int list_h = toast_y - gtv_ui_scale(8, dpi) - y;
+        if (list_h < gtv_ui_scale(100, dpi)) list_h = gtv_ui_scale(100, dpi);
+        gtv_ui_draw_card(g, pal, pad, y, cw - pad * 2, list_h, dpi);
+
+        int row_h = gtv_ui_scale(28, dpi);
+        int ry = y + gtv_ui_scale(8, dpi);
+        int body_h = (y + list_h - gtv_ui_scale(8, dpi)) - ry;
+        st->add_list.visible_rows = body_h > 0 ? (body_h / row_h) : 1;
+        st->add_list.total = st->avail_idx ? (int)st->avail_idx->len : 0;
+        gtv_ui_list_clamp(&st->add_list);
+
+        RECT sb_area = { pad, ry, cw - pad - gtv_ui_scale(4, dpi), ry + st->add_list.visible_rows * row_h };
+        int sb_res = gtv_ui_list_draw_scrollbar(g, pal, &st->add_list, &st->hit_list,
+                                                HIT_KBD_SB_ADD, st->hover_id, sb_area, dpi);
+
+        if (!st->avail_idx || st->avail_idx->len == 0) {
+            RECT erc = { pad + gtv_ui_scale(14, dpi), ry + gtv_ui_scale(4, dpi), cw - pad - gtv_ui_scale(14, dpi), ry + row_h + gtv_ui_scale(4, dpi) };
+            gtv_ui_draw_text_u8(mem, gtv_i18n("Tất cả bàn phím của ngôn ngữ này đã có trong danh sách.",
+                                              "All keyboards for this language are already in the list."),
+                                &erc, pal->text_muted, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        } else {
+            for (int r = 0; r < st->add_list.visible_rows && (st->add_list.scroll_pos + r) < st->add_list.total; r++) {
+                int idx = st->add_list.scroll_pos + r;
+                guint cidx = GPOINTER_TO_UINT(g_ptr_array_index(st->avail_idx, (guint)idx));
+                const GtvKbdChoice *c = g_ptr_array_index(st->choices, cidx);
+                int row_y = ry + r * row_h;
+                int hid = HIT_KBD_AVAIL_BASE + idx;
+                RECT rr = { pad + gtv_ui_scale(8, dpi), row_y, cw - pad - gtv_ui_scale(8, dpi) - sb_res, row_y + row_h };
+                gtv_ui_list_draw_row_bg(g, pal, rr, idx == st->add_list.selected, st->hover_id == hid, dpi);
+                RECT trc = { rr.left + gtv_ui_scale(8, dpi), row_y, rr.right - gtv_ui_scale(8, dpi), row_y + row_h };
+                gtv_ui_draw_text_u8(mem, c->name ? c->name : c->tip, &trc, pal->text_primary, f_txt,
+                                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                gtv_ui_hit_push(&st->hit_list, rr, hid, !st->busy);
+            }
+        }
+
+        gboolean can_add = !st->busy && st->avail_idx && st->add_list.selected >= 0 &&
+                           (guint)st->add_list.selected < st->avail_idx->len;
+        int bw = gtv_ui_scale(160, dpi);
+        RECT add_rc = { pad, btn_y, pad + bw, btn_y + btn_h };
+        gtv_ui_draw_button(g, mem, pal, add_rc, gtv_i18n("Thêm bàn phím", "Add keyboard"),
+                           TRUE, st->hover_id == HIT_KBD_ADD_CONFIRM, can_add, f_btn, dpi);
+        gtv_ui_hit_push(&st->hit_list, add_rc, HIT_KBD_ADD_CONFIRM, can_add);
+
+        int cw_btn = gtv_ui_scale(96, dpi);
+        RECT cls_rc = { cw - pad - cw_btn, btn_y, cw - pad, btn_y + btn_h };
+        gtv_ui_draw_button(g, mem, pal, cls_rc, gtv_i18n("Đóng", "Close"),
+                           FALSE, st->hover_id == HIT_KBD_CLOSE, !st->busy, f_btn, dpi);
+        gtv_ui_hit_push(&st->hit_list, cls_rc, HIT_KBD_CLOSE, !st->busy);
+    }
+
+    /* Toast or persistent status line */
+    RECT toast_rc = { pad, toast_y, cw - pad, toast_y + toast_h };
+    if (st->toast.visible) {
+        gtv_ui_draw_toast(g, mem, pal, &st->toast, toast_rc, f_sub, dpi);
+    } else if (st->status_text && *st->status_text) {
+        gtv_ui_draw_text_u8(mem, st->status_text, &toast_rc, pal->text_secondary, f_sub,
+                            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    }
+
+    DeleteObject(f_tab);
+    DeleteObject(f_hdr);
+    DeleteObject(f_txt);
+    DeleteObject(f_sub);
+    DeleteObject(f_btn);
+    gtv_ui_canvas_end(&cv);
+}
+
+/* --------------------------------------------------------------- wndproc */
+static LRESULT CALLBACK KbdWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    switch (msg) {
+        case WM_CREATE: {
+            gtv_ui_gdip_acquire();
+            gtv_ui_register_themed_window(hwnd);
+            gtv_ui_apply_dwm_frame(hwnd, FALSE);
+
+            st = g_new0(KbdState, 1);
+            st->working = gtv_kbd_list_new();
+            gtv_ui_hit_init(&st->hit_list, st->hits, (int)G_N_ELEMENTS(st->hits));
+            gtv_ui_list_reset(&st->cur_list);
+            gtv_ui_list_reset(&st->add_list);
+            st->busy = TRUE;
+            kbd_set_status(st, gtv_i18n("Đang đọc danh sách bàn phím...", "Reading keyboard list..."));
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)st);
+            run_read_job(hwnd);
+            return 0;
+        }
+        case WM_GTV_THEME_CHANGED:
+            gtv_ui_apply_dwm_frame(hwnd, FALSE);
+            InvalidateRect(hwnd, NULL, TRUE);
+            return 0;
+        case WM_TIMER:
+            if (st && wParam == TIMER_KBD_TOAST) {
+                gtv_ui_toast_tick(&st->toast, hwnd, TIMER_KBD_TOAST);
+                return 0;
+            }
+            break;
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_SIZE:
+            InvalidateRect(hwnd, NULL, FALSE);
+            return 0;
+        case WM_GETMINMAXINFO: {
+            MINMAXINFO *mmi = (MINMAXINFO *)lParam;
+            UINT dpi = gtv_ui_dpi(hwnd);
+            RECT r = { 0, 0, gtv_ui_scale(520, dpi), gtv_ui_scale(400, dpi) };
+            AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, 0);
+            mmi->ptMinTrackSize.x = r.right - r.left;
+            mmi->ptMinTrackSize.y = r.bottom - r.top;
+            return 0;
+        }
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            HDC hdc = BeginPaint(hwnd, &ps);
+            RECT cr;
+            GetClientRect(hwnd, &cr);
+            if (st && cr.right > 0 && cr.bottom > 0)
+                paint_kbd_window(hwnd, st, hdc, cr.right, cr.bottom);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        case WM_LBUTTONDOWN:
+            if (st) {
+                POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+                GtvUiScrollList *ls = (st->active_tab == KBD_TAB_CURRENT) ? &st->cur_list : &st->add_list;
+                if (gtv_ui_list_sb_down(ls, hwnd, pt)) {
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
+            }
+            break;
+        case WM_MOUSEMOVE:
+            if (st) {
+                TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+                TrackMouseEvent(&tme);
+                POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+                GtvUiScrollList *ls = (st->active_tab == KBD_TAB_CURRENT) ? &st->cur_list : &st->add_list;
+                if (gtv_ui_list_sb_move(ls, pt)) {
+                    InvalidateRect(hwnd, NULL, FALSE);
+                    return 0;
+                }
+                int hid = gtv_ui_hit_find(&st->hit_list, pt, HIT_KBD_NONE);
+                if (hid != st->hover_id) {
+                    st->hover_id = hid;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+                SetCursor(LoadCursorW(NULL, (LPCWSTR)(hid != HIT_KBD_NONE ? IDC_HAND : IDC_ARROW)));
+                return 0;
+            }
+            break;
+        case WM_MOUSELEAVE:
+            if (st && st->hover_id != HIT_KBD_NONE) {
+                st->hover_id = HIT_KBD_NONE;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            return 0;
+        case WM_MOUSEWHEEL:
+            if (st) {
+                GtvUiScrollList *ls = (st->active_tab == KBD_TAB_CURRENT) ? &st->cur_list : &st->add_list;
+                if (gtv_ui_list_wheel(ls, GET_WHEEL_DELTA_WPARAM(wParam), 40))
+                    InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            break;
+        case WM_LBUTTONDBLCLK:
+            if (st && st->active_tab == KBD_TAB_ADD && !st->busy) {
+                POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+                int hid = gtv_ui_hit_find(&st->hit_list, pt, HIT_KBD_NONE);
+                if (hid >= HIT_KBD_AVAIL_BASE) {
+                    st->add_list.selected = hid - HIT_KBD_AVAIL_BASE;
+                    kbd_add_selected(hwnd, st);
+                }
+                return 0;
+            }
+            break;
+        case WM_LBUTTONUP:
+            if (st) {
+                GtvUiScrollList *ls = (st->active_tab == KBD_TAB_CURRENT) ? &st->cur_list : &st->add_list;
+                if (gtv_ui_list_sb_up(ls)) return 0;
+                POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+                int hid = gtv_ui_hit_find(&st->hit_list, pt, HIT_KBD_NONE);
+                if (hid == HIT_KBD_TAB_CURRENT || hid == HIT_KBD_TAB_ADD) {
+                    int next = (hid == HIT_KBD_TAB_ADD) ? KBD_TAB_ADD : KBD_TAB_CURRENT;
+                    if (next != st->active_tab) {
+                        st->active_tab = next;
+                        if (next == KBD_TAB_ADD) kbd_rebuild_langs(st);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                } else if (hid >= HIT_KBD_AVAIL_BASE) {
+                    st->add_list.selected = hid - HIT_KBD_AVAIL_BASE;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                } else if (hid >= HIT_KBD_ROW_BASE) {
+                    st->cur_list.selected = hid - HIT_KBD_ROW_BASE;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                } else if (hid >= HIT_KBD_LANG_BASE && hid < HIT_KBD_LANG_BASE + GTV_KBD_MAX_LANGS) {
+                    st->sel_lang = hid - HIT_KBD_LANG_BASE;
+                    kbd_refresh_avail(st);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                } else if (hid == HIT_KBD_UP || hid == HIT_KBD_DOWN) {
+                    int sel = st->cur_list.selected;
+                    int delta = (hid == HIT_KBD_UP) ? -1 : 1;
+                    int target = sel + delta;
+                    if (sel >= 0 && target >= 0 && target < (int)st->working->items->len) {
+                        gtv_kbd_list_move(st->working, (guint)sel, (guint)target);
+                        st->cur_list.selected = target;
+                        st->dirty = TRUE;
+                        gtv_ui_list_ensure_visible(&st->cur_list, target);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                } else if (hid == HIT_KBD_REMOVE) {
+                    int sel = st->cur_list.selected;
+                    if (sel >= 0 && (guint)sel < st->working->items->len) {
+                        if (st->working->items->len <= 1) {
+                            gtv_ui_toast_show(&st->toast, hwnd, TIMER_KBD_TOAST,
+                                              gtv_i18n("Cần ít nhất một bàn phím trong Windows.",
+                                                       "At least one keyboard is required."),
+                                              GTV_UI_TOAST_WARNING, 2600);
+                        } else {
+                            g_array_remove_index(st->working->items, (guint)sel);
+                            st->dirty = TRUE;
+                            if (st->cur_list.selected >= (int)st->working->items->len)
+                                st->cur_list.selected = (int)st->working->items->len - 1;
+                            InvalidateRect(hwnd, NULL, FALSE);
+                        }
+                    }
+                } else if (hid == HIT_KBD_DEFAULT) {
+                    if (ask_yesno(hwnd,
+                                  gtv_i18n("Khôi phục mặc định của GoTV?\n\n"
+                                           "Anh (US) + Tiếng Việt (GoTV).\n"
+                                           "Các bàn phím khác bạn đã thêm sẽ bị gỡ.",
+                                           "Restore GoTV defaults?\n\n"
+                                           "English (US) + Vietnamese (GoTV).\n"
+                                           "Other keyboards you added will be removed.")) == IDYES) {
+                        gtv_kbd_list_set_default(st->working);
+                        st->dirty = TRUE;
+                        st->cur_list.selected = st->working->items->len > 0 ? 0 : -1;
+                        gtv_ui_toast_show(&st->toast, hwnd, TIMER_KBD_TOAST,
+                                          gtv_i18n("Đã đưa về mặc định — bấm \"Lưu\" để áp dụng.",
+                                                   "Restored to defaults — click \"Save\" to apply."),
+                                          GTV_UI_TOAST_INFO, 2600);
+                        InvalidateRect(hwnd, NULL, FALSE);
+                    }
+                } else if (hid == HIT_KBD_SAVE) {
+                    kbd_start_save(hwnd, st);
+                } else if (hid == HIT_KBD_ADD_CONFIRM) {
+                    kbd_add_selected(hwnd, st);
+                } else if (hid == HIT_KBD_CLOSE) {
+                    kbd_on_close(hwnd, st);
+                }
+                return 0;
+            }
+            break;
         case WM_KBD_DONE: {
             KbdJob *job = (KbdJob *)lParam;
-            KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-            if (job && st && job->is_save) {
+            if (st && job && job->is_save) {
                 st->busy = FALSE;
                 if (job->ok) {
-                    /* The user now owns the list: remember that so the
-                     * automatic first-run setup stops overwriting it. */
                     gtv_kbd_mark_custom();
                     gtv_input_setup_mark_done();
                     gtv_kbd_list_copy(st->working, job->list);
                     st->dirty = FALSE;
-                    list_fill(hwnd);
-                    status_set(hwnd, gtv_i18n("Đã lưu danh sách bàn phím.", "Keyboard list saved."));
-                    set_busy(hwnd, FALSE);
+                    kbd_set_status(st, NULL);
+                    gtv_ui_toast_show(&st->toast, hwnd, TIMER_KBD_TOAST,
+                                      gtv_i18n("Đã lưu danh sách bàn phím.", "Keyboard list saved."),
+                                      GTV_UI_TOAST_SUCCESS, 2500);
                 } else {
-                    status_set(hwnd, job->error ? job->error : gtv_i18n("Không lưu được.", "Failed to save."));
-                    msg_box(hwnd,
-                            job->error ? job->error
-                                       : gtv_i18n("Không áp dụng được danh sách bàn phím.", "Could not apply keyboard list."),
-                            MB_OK | MB_ICONWARNING);
-                    set_busy(hwnd, FALSE);
+                    const char *err = job->error ? job->error
+                                                 : gtv_i18n("Không áp dụng được danh sách bàn phím.", "Could not apply keyboard list.");
+                    kbd_set_status(st, err);
+                    gtv_ui_toast_show(&st->toast, hwnd, TIMER_KBD_TOAST, err, GTV_UI_TOAST_ERROR, 3500);
                 }
+                InvalidateRect(hwnd, NULL, FALSE);
                 job_free(job);
-                return TRUE;
+                return 0;
             }
             if (st && job) {
                 st->busy = FALSE;
                 if (job->ok) {
                     gtv_kbd_list_copy(st->working, job->list);
                     st->dirty = FALSE;
-                    list_fill(hwnd);
-                    status_set(hwnd, "");
+                    st->cur_list.selected = st->working->items->len > 0 ? 0 : -1;
+                    kbd_set_status(st, NULL);
                 } else {
-                    status_set(hwnd, job->error ? job->error
-                                               : gtv_i18n("Không đọc được danh sách bàn phím.", "Could not read keyboard list."));
+                    const char *err = job->error ? job->error
+                                                 : gtv_i18n("Không đọc được danh sách bàn phím.", "Could not read keyboard list.");
+                    kbd_set_status(st, err);
+                    gtv_ui_toast_show(&st->toast, hwnd, TIMER_KBD_TOAST, err, GTV_UI_TOAST_ERROR, 3500);
                 }
-                set_busy(hwnd, FALSE);
+                InvalidateRect(hwnd, NULL, FALSE);
             }
             job_free(job);
-            return TRUE;
+            return 0;
         }
-
-        case WM_COMMAND: {
-            int id = LOWORD(wParam);
-            if (id == IDC_KBD_UP) { on_move(hwnd, -1); return TRUE; }
-            if (id == IDC_KBD_DOWN) { on_move(hwnd, 1); return TRUE; }
-            if (id == IDC_KBD_REMOVE) { on_remove(hwnd); return TRUE; }
-            if (id == IDC_KBD_ADD) { on_add(hwnd); return TRUE; }
-            if (id == IDC_KBD_DEFAULT) { on_default(hwnd); return TRUE; }
-            if (id == IDC_KBD_CLOSE || id == IDCANCEL || id == IDOK) {
-                on_close(hwnd);
-                return TRUE;
+        case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE) {
+                kbd_on_close(hwnd, st);
+                return 0;
             }
             break;
-        }
         case WM_CLOSE:
-            on_close(hwnd);
-            return TRUE;
-        case WM_DESTROY: {
-            KbdState *st = (KbdState *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+            kbd_on_close(hwnd, st);
+            return 0;
+        case WM_DESTROY:
+            s_hwndKbd = NULL;
+            gtv_ui_unregister_themed_window(hwnd);
             if (st) {
+                gtv_ui_toast_clear(&st->toast, hwnd, TIMER_KBD_TOAST);
+                kbd_clear_langs(st);
+                g_clear_pointer(&st->choices, gtv_kbd_choices_free);
+                g_clear_pointer(&st->avail_idx, g_ptr_array_unref);
+                g_free(st->status_text);
                 gtv_kbd_list_free(st->working);
                 g_free(st);
                 SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
             }
-            break;
-        }
+            gtv_ui_gdip_release();
+            return 0;
     }
-    return FALSE;
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
 void gtv_keyboard_show(HWND parent) {
-    DialogBoxW(GetModuleHandle(NULL), MAKEINTRESOURCEW(IDD_KEYBOARD_DIALOG),
-               parent, KbdDlgProc);
+    (void)parent;
+    if (s_hwndKbd && IsWindow(s_hwndKbd)) {
+        if (IsIconic(s_hwndKbd)) ShowWindow(s_hwndKbd, SW_RESTORE);
+        SetForegroundWindow(s_hwndKbd);
+        return;
+    }
+    HINSTANCE hinst = GetModuleHandleW(NULL);
+    WNDCLASSEXW wc = {0};
+    wc.cbSize = sizeof(wc);
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = KbdWndProc;
+    wc.hInstance = hinst;
+    wc.hIcon = LoadIconW(hinst, MAKEINTRESOURCEW(IDI_APP_ICON));
+    wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    wc.lpszClassName = L"GoTVKeyboardWindow";
+    RegisterClassExW(&wc);
+
+    UINT dpi = gtv_ui_dpi(NULL);
+    int w = gtv_ui_scale(580, dpi), h = gtv_ui_scale(460, dpi);
+    int x = 0, y = 0;
+    gtv_ui_center_rect(w, h, &x, &y);
+    RECT wr = { 0, 0, w, h };
+    AdjustWindowRectEx(&wr, WS_OVERLAPPEDWINDOW, FALSE, 0);
+
+    gunichar2 *wtitle = g_utf8_to_utf16(gtv_i18n("GoTV — Bàn phím", "GoTV — Keyboards"), -1, NULL, NULL, NULL);
+    s_hwndKbd = CreateWindowExW(0, L"GoTVKeyboardWindow", (LPCWSTR)(wtitle ? wtitle : L"GoTV"),
+                                WS_OVERLAPPEDWINDOW, x, y, wr.right - wr.left, wr.bottom - wr.top,
+                                NULL, NULL, hinst, NULL);
+    g_free(wtitle);
+    if (s_hwndKbd) {
+        ShowWindow(s_hwndKbd, SW_SHOW);
+        SetForegroundWindow(s_hwndKbd);
+        UpdateWindow(s_hwndKbd);
+    }
 }

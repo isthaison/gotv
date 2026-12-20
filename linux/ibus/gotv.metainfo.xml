@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.40" date="2026-12-20">
+      <description>
+        <p>Đồng bộ toàn bộ Windows UI (suggest overlay, keyboard manager, font library, glyph check, toast &amp; scrollbar).</p>
+      </description>
+    </release>
     <release version="0.9.39" date="2026-12-17">
       <description>
         <p>Thêm component Tabs dùng chung (underline &amp; sidebar) cho Windows UI.</p>
