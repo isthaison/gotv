@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.41" date="2026-12-21">
+      <description>
+        <p>Tích hợp Chuyển mã &amp; Font vào chung cửa sổ Cài đặt dùng các component win_ui.</p>
+      </description>
+    </release>
     <release version="0.9.40" date="2026-12-20">
       <description>
         <p>Đồng bộ toàn bộ Windows UI (suggest overlay, keyboard manager, font library, glyph check, toast &amp; scrollbar).</p>

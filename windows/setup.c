@@ -202,10 +202,11 @@ static gchar *ad_format_dicts_label(const gchar *dicts) {
 enum {
     NAV_GENERAL = 0,
     NAV_TYPING = 1,
-    NAV_DICTS = 2,
-    NAV_SHORTCUTS = 3,
-    NAV_ABOUT = 4,
-    NAV_COUNT = 5
+    NAV_CHARSET = 2,
+    NAV_DICTS = 3,
+    NAV_SHORTCUTS = 4,
+    NAV_ABOUT = 5,
+    NAV_COUNT = 6
 };
 
 enum {
@@ -502,11 +503,12 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
 
     /* Sidebar tabs */
     const GtvUiTabItem nav_tabs[NAV_COUNT] = {
-        { .icon = "\xE2\x9A\x99",     .label = tr("Tổng quan", "General"),      .id = HIT_NAV_BASE + NAV_GENERAL },
-        { .icon = "\xE2\x8C\xA8",     .label = tr("Kiểu gõ", "Typing Modes"),   .id = HIT_NAV_BASE + NAV_TYPING },
-        { .icon = "\xF0\x9F\x93\x96", .label = tr("Từ điển", "Dictionaries"),   .id = HIT_NAV_BASE + NAV_DICTS },
-        { .icon = "\xE2\x8C\x98",     .label = tr("Phím tắt", "Shortcuts"),     .id = HIT_NAV_BASE + NAV_SHORTCUTS },
-        { .icon = "\xE2\x93\x98",     .label = tr("Thông tin", "About"),        .id = HIT_NAV_BASE + NAV_ABOUT },
+        { .icon = "\xE2\x9A\x99",     .label = tr("Tổng quan", "General"),          .id = HIT_NAV_BASE + NAV_GENERAL },
+        { .icon = "\xE2\x8C\xA8",     .label = tr("Kiểu gõ", "Typing Modes"),       .id = HIT_NAV_BASE + NAV_TYPING },
+        { .icon = "\xF0\x9F\x94\xA4", .label = tr("Chuyển mã & Font", "Charset & Fonts"), .id = HIT_NAV_BASE + NAV_CHARSET },
+        { .icon = "\xF0\x9F\x93\x96", .label = tr("Từ điển", "Dictionaries"),       .id = HIT_NAV_BASE + NAV_DICTS },
+        { .icon = "\xE2\x8C\x98",     .label = tr("Phím tắt", "Shortcuts"),         .id = HIT_NAV_BASE + NAV_SHORTCUTS },
+        { .icon = "\xE2\x93\x98",     .label = tr("Thông tin", "About"),            .id = HIT_NAV_BASE + NAV_ABOUT },
     };
     RECT nav_bounds = { sc(10, dpi), sc(60, dpi), sb_w - sc(10, dpi), ch - sc(40, dpi) };
     gtv_ui_draw_tabs(g, mem, pal, &s_sw.hit_list, nav_bounds, nav_tabs, NAV_COUNT,
@@ -524,6 +526,7 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     const char *page_titles[NAV_COUNT] = {
         tr("Cài đặt GoTV", "GoTV Settings"),
         tr("Kiểu gõ & Chính tả", "Typing Modes"),
+        tr("Chuyển mã & Font", "Charset & Fonts"),
         tr("Từ điển & Gợi ý", "Dictionaries"),
         tr("Phím tắt & Bàn phím", "Shortcuts & Keyboards"),
         tr("Thông tin GoTV", "About GoTV"),
@@ -531,6 +534,9 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     RECT h1rc = { cx, cy, cx + cwid, cy + sc(34, dpi) };
     gtv_ui_draw_text_u8(mem, page_titles[s_sw.active_tab], &h1rc, pal->text_primary, f_h1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     cy += sc(46, dpi);
+
+    if (s_sw.active_tab != NAV_CHARSET)
+        gtv_charset_pane_hide(hwnd);
 
     int tw = sc(40, dpi);
     int th = sc(22, dpi);
@@ -668,6 +674,12 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
                               cx + cwid - sc(16, dpi), cy + sc(104, dpi) };
         draw_button(g, mem, pal, converter_rc, tr("Chuyển mã & Font...", "Convert & Fonts..."),
                     HIT_BTN_CHARSET_TOOL, FALSE, TRUE, f_btn, dpi);
+
+    } else if (s_sw.active_tab == NAV_CHARSET) {
+        ad_sync_search_edit(s_hwndSetup, NULL, dpi);
+        RECT ct_area = { cx, cy - sc(6, dpi), cx + cwid, ch - sc(18, dpi) };
+        gtv_charset_pane_paint(hwnd, g, mem, pal, &s_sw.hit_list, s_sw.hover_id,
+                               ct_area, f_card, f_sub, f_btn, f_nav, dpi);
 
     } else if (s_sw.active_tab == NAV_DICTS && s_sw.app_dicts_mode) {
         int back_w = sc(104, dpi), bh = sc(28, dpi);
@@ -972,6 +984,7 @@ static void save_and_refresh(HWND hwnd) {
 }
 
 static void handle_hit(HWND hwnd, int id) {
+    if (gtv_charset_pane_handle_hit(hwnd, id)) return;
     if (id >= HIT_AD_PICK_ITEM_BASE && s_sw.ad_apps &&
         (guint)(id - HIT_AD_PICK_ITEM_BASE) < s_sw.ad_apps->len) {
         s_sw.ad_sel_app = id - HIT_AD_PICK_ITEM_BASE;
@@ -1058,6 +1071,7 @@ static void handle_hit(HWND hwnd, int id) {
             g_app.config.ui_theme = GTV_THEME_DARK;
             gtv_ui_apply_dwm_frame(hwnd, TRUE);
             SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, (LONG_PTR)gtv_ui_bg_brush());
+            gtv_charset_pane_theme_changed(hwnd);
             save_and_refresh(hwnd);
             gtv_ui_broadcast_theme_changed();
             break;
@@ -1065,6 +1079,7 @@ static void handle_hit(HWND hwnd, int id) {
             g_app.config.ui_theme = GTV_THEME_LIGHT;
             gtv_ui_apply_dwm_frame(hwnd, TRUE);
             SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, (LONG_PTR)gtv_ui_bg_brush());
+            gtv_charset_pane_theme_changed(hwnd);
             save_and_refresh(hwnd);
             gtv_ui_broadcast_theme_changed();
             break;
@@ -1122,7 +1137,10 @@ static void handle_hit(HWND hwnd, int id) {
             InvalidateRect(hwnd, NULL, FALSE);
             break;
         case HIT_BTN_CHARSET_TOOL:
-            gtv_charset_tool_show(hwnd);
+            s_sw.active_tab = NAV_CHARSET;
+            s_sw.app_dicts_mode = FALSE;
+            ad_close_picker(hwnd);
+            InvalidateRect(hwnd, NULL, FALSE);
             break;
         case HIT_AD_BACK:
             s_sw.app_dicts_mode = FALSE;
@@ -1258,9 +1276,14 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             EndPaint(hwnd, &ps);
             return 0;
         }
+        case WM_TIMER:
+            if (gtv_charset_pane_timer(hwnd, wParam)) return 0;
+            break;
         case WM_LBUTTONDOWN: {
+            POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+            if (s_sw.active_tab == NAV_CHARSET && gtv_charset_pane_mousedown(hwnd, pt))
+                return 0;
             if (s_sw.ad_pick_open && !IsRectEmpty(&s_sw.ad_sb_rc)) {
-                POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
                 if (PtInRect(&s_sw.ad_sb_rc, pt)) {
                     s_sw.ad_sb_drag = TRUE;
                     SetCapture(hwnd);
@@ -1275,6 +1298,8 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
             TrackMouseEvent(&tme);
             POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
+            if (s_sw.active_tab == NAV_CHARSET && gtv_charset_pane_mousemove(hwnd, pt))
+                return 0;
             if (s_sw.ad_sb_drag) {
                 ad_scroll_from_y(pt.y);
                 InvalidateRect(hwnd, NULL, FALSE);
@@ -1295,6 +1320,9 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             }
             return 0;
         case WM_MOUSEWHEEL:
+            if (s_sw.active_tab == NAV_CHARSET &&
+                gtv_charset_pane_wheel(hwnd, GET_WHEEL_DELTA_WPARAM(wParam)))
+                return 0;
             if (s_sw.ad_pick_open && s_sw.ad_apps && s_sw.ad_apps->len > 0) {
                 s_sw.ad_wheel_accum += GET_WHEEL_DELTA_WPARAM(wParam);
                 int step = 40;
@@ -1313,8 +1341,11 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
                 return 0;
             }
             break;
+        case WM_CTLCOLORSTATIC:
         case WM_CTLCOLOREDIT: {
-            if ((HWND)lParam == s_sw.ad_search_hwnd) {
+            HBRUSH ct_br = gtv_charset_pane_ctlcolor((HDC)wParam, (HWND)lParam);
+            if (ct_br) return (LRESULT)ct_br;
+            if (msg == WM_CTLCOLOREDIT && (HWND)lParam == s_sw.ad_search_hwnd) {
                 HDC hdc = (HDC)wParam;
                 const GtvUiPalette *pal = gtv_ui_palette();
                 SetTextColor(hdc, pal->text_primary);
@@ -1329,6 +1360,7 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             break;
         }
         case WM_COMMAND:
+            if (gtv_charset_pane_command(hwnd, wParam)) return 0;
             if (LOWORD(wParam) == IDC_AD_SEARCH_EDIT && HIWORD(wParam) == EN_CHANGE && s_sw.ad_search_hwnd) {
                 WCHAR wbuf[64] = {0};
                 GetWindowTextW(s_sw.ad_search_hwnd, wbuf, G_N_ELEMENTS(wbuf));
@@ -1347,6 +1379,8 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             }
             POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
             int hid = find_hit(pt);
+            if (s_sw.active_tab == NAV_CHARSET && gtv_charset_pane_mouseup(hwnd, pt, hid))
+                return 0;
             if (hid != HIT_NONE) {
                 handle_hit(hwnd, hid);
             } else if (s_sw.ad_pick_open && !PtInRect(&s_sw.ad_drop_rc, pt)) {
@@ -1387,6 +1421,8 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             }
             break;
         case WM_KEYDOWN:
+            if (s_sw.active_tab == NAV_CHARSET && gtv_charset_pane_keydown(hwnd, wParam))
+                return 0;
             if (wParam == VK_ESCAPE) {
                 if (s_sw.ad_pick_open) {
                     ad_close_picker(hwnd);
@@ -1422,6 +1458,7 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             InvalidateRect(hwnd, NULL, FALSE);
             return 0;
         case WM_DESTROY:
+            gtv_charset_pane_destroy(hwnd);
             s_hwndSetup = NULL;
             s_sw.app_dicts_mode = FALSE;
             s_sw.ad_pick_open = FALSE;
@@ -1463,8 +1500,8 @@ static void open_setup_window_now(void) {
     RegisterClassExW(&wc);
 
     UINT dpi = gtv_ui_dpi(NULL);
-    int w = sc(760, dpi);
-    int h = sc(512, dpi);
+    int w = sc(820, dpi);
+    int h = sc(560, dpi);
     int x = 0, y = 0;
     gtv_ui_center_rect(w, h, &x, &y);
 
@@ -1614,4 +1651,14 @@ void gtv_setup_show(HWND parent) {
         return;
     }
     open_setup_window_now();
+}
+
+void gtv_setup_show_charset(HWND parent) {
+    gtv_setup_show(parent);
+    if (s_hwndSetup && IsWindow(s_hwndSetup)) {
+        s_sw.active_tab = NAV_CHARSET;
+        s_sw.app_dicts_mode = FALSE;
+        ad_close_picker(s_hwndSetup);
+        InvalidateRect(s_hwndSetup, NULL, FALSE);
+    }
 }
