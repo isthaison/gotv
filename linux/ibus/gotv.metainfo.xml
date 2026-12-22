@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.42" date="2026-12-22">
+      <description>
+        <p>Đồng bộ icon sidebar đơn sắc (GTK symbolic trên Linux, Unicode đơn sắc trên Windows).</p>
+      </description>
+    </release>
     <release version="0.9.41" date="2026-12-21">
       <description>
         <p>Tích hợp Chuyển mã &amp; Font vào chung cửa sổ Cài đặt dùng các component win_ui.</p>

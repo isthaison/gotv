@@ -958,7 +958,8 @@ static GtkWidget *make_card_box(const char *title, const char *subtitle, GtkWidg
     return card;
 }
 
-static GtkWidget *make_nav_row(const char *icon_txt, const char *label_txt, const char *page_name) {
+static GtkWidget *make_nav_row(const char *icon_name, const char *fallback_txt,
+                               const char *label_txt, const char *page_name) {
     GtkWidget *row = gtk_list_box_row_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(row), "gtv-nav-row");
     g_object_set_data(G_OBJECT(row), "page-name", (gpointer)page_name);
@@ -969,7 +970,14 @@ static GtkWidget *make_nav_row(const char *icon_txt, const char *label_txt, cons
     gtk_widget_set_margin_top(hb, 8);
     gtk_widget_set_margin_bottom(hb, 8);
 
-    GtkWidget *ic = gtk_label_new(icon_txt);
+    GtkIconTheme *theme = gtk_icon_theme_get_default();
+    GtkWidget *ic = NULL;
+    if (icon_name && theme && gtk_icon_theme_has_icon(theme, icon_name)) {
+        ic = gtk_image_new_from_icon_name(icon_name, GTK_ICON_SIZE_MENU);
+        gtk_image_set_pixel_size(GTK_IMAGE(ic), 16);
+    } else {
+        ic = gtk_label_new(fallback_txt ? fallback_txt : "");
+    }
     gtk_widget_set_size_request(ic, 20, -1);
     GtkWidget *lb = gtk_label_new(label_txt);
     gtk_label_set_xalign(GTK_LABEL(lb), 0.0);
@@ -1190,11 +1198,11 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
     GtkWidget *sidebar = gtk_list_box_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(sidebar), "gtv-nav-list");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(sidebar), GTK_SELECTION_SINGLE);
-    GtkWidget *r_gen = make_nav_row("⚙", gtv_i18n("Tổng quan", "General"), "general");
-    GtkWidget *r_typ = make_nav_row("⌨", gtv_i18n("Kiểu gõ", "Typing Modes"), "typing");
-    GtkWidget *r_dic = make_nav_row("📖", gtv_i18n("Từ điển", "Dictionaries"), "dicts");
-    GtkWidget *r_sho = make_nav_row("⌘", gtv_i18n("Phím tắt", "Shortcuts"), "shortcuts");
-    GtkWidget *r_abt = make_nav_row("ⓘ", gtv_i18n("Thông tin", "About"), "about");
+    GtkWidget *r_gen = make_nav_row("preferences-system-symbolic", "⚙", gtv_i18n("Tổng quan", "General"), "general");
+    GtkWidget *r_typ = make_nav_row("input-keyboard-symbolic", "⌨", gtv_i18n("Kiểu gõ", "Typing Modes"), "typing");
+    GtkWidget *r_dic = make_nav_row("accessories-dictionary-symbolic", "≡", gtv_i18n("Từ điển", "Dictionaries"), "dicts");
+    GtkWidget *r_sho = make_nav_row("preferences-desktop-keyboard-shortcuts-symbolic", "⌘", gtv_i18n("Phím tắt", "Shortcuts"), "shortcuts");
+    GtkWidget *r_abt = make_nav_row("help-about-symbolic", "ⓘ", gtv_i18n("Thông tin", "About"), "about");
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_gen, -1);
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_typ, -1);
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_dic, -1);

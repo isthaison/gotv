@@ -501,14 +501,14 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     RECT brc = { sc(48, dpi), hdr_y, sb_w - sc(12, dpi), hdr_y + sc(26, dpi) };
     gtv_ui_draw_text_u8(mem, "GoTV", &brc, pal->text_primary, f_brand, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    /* Sidebar tabs */
+    /* Sidebar tabs (all monochrome Unicode symbols — no color emoji) */
     const GtvUiTabItem nav_tabs[NAV_COUNT] = {
-        { .icon = "\xE2\x9A\x99",     .label = tr("Tổng quan", "General"),          .id = HIT_NAV_BASE + NAV_GENERAL },
-        { .icon = "\xE2\x8C\xA8",     .label = tr("Kiểu gõ", "Typing Modes"),       .id = HIT_NAV_BASE + NAV_TYPING },
-        { .icon = "\xF0\x9F\x94\xA4", .label = tr("Chuyển mã & Font", "Charset & Fonts"), .id = HIT_NAV_BASE + NAV_CHARSET },
-        { .icon = "\xF0\x9F\x93\x96", .label = tr("Từ điển", "Dictionaries"),       .id = HIT_NAV_BASE + NAV_DICTS },
-        { .icon = "\xE2\x8C\x98",     .label = tr("Phím tắt", "Shortcuts"),         .id = HIT_NAV_BASE + NAV_SHORTCUTS },
-        { .icon = "\xE2\x93\x98",     .label = tr("Thông tin", "About"),            .id = HIT_NAV_BASE + NAV_ABOUT },
+        { .icon = "\xE2\x9A\x99", .label = tr("Tổng quan", "General"),                .id = HIT_NAV_BASE + NAV_GENERAL },
+        { .icon = "\xE2\x8C\xA8", .label = tr("Kiểu gõ", "Typing Modes"),             .id = HIT_NAV_BASE + NAV_TYPING },
+        { .icon = "\xE2\x87\x84", .label = tr("Chuyển mã & Font", "Charset & Fonts"), .id = HIT_NAV_BASE + NAV_CHARSET },
+        { .icon = "\xE2\x89\xA1", .label = tr("Từ điển", "Dictionaries"),             .id = HIT_NAV_BASE + NAV_DICTS },
+        { .icon = "\xE2\x8C\x98", .label = tr("Phím tắt", "Shortcuts"),               .id = HIT_NAV_BASE + NAV_SHORTCUTS },
+        { .icon = "\xE2\x93\x98", .label = tr("Thông tin", "About"),                  .id = HIT_NAV_BASE + NAV_ABOUT },
     };
     RECT nav_bounds = { sc(10, dpi), sc(60, dpi), sb_w - sc(10, dpi), ch - sc(40, dpi) };
     gtv_ui_draw_tabs(g, mem, pal, &s_sw.hit_list, nav_bounds, nav_tabs, NAV_COUNT,
