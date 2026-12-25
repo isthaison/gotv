@@ -204,21 +204,23 @@ STDMETHODIMP CGtvTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
         return S_OK;
     }
 
-    // Return commits the composition literally. The suggestion popup is
-    // dismissed, never accepted: suggestions/emoji/macro are Tab-only
-    // (or 1-5 / click), so Enter must not swap the typed word out.
+    // Return commits the composition literally and lets the host process
+    // VK_RETURN itself. Writing a raw '\n' via SetText inside a composition
+    // breaks multiline controls (Chromium/Electron/RichEdit/etc.) and can
+    // abort or wipe content; passing Enter through preserves the word and
+    // inserts a proper newline (or submits single-line/chat inputs).
+    // The suggestion popup is dismissed, never accepted (Tab-only).
     if (wParam == VK_RETURN) {
         if (IsComposing()) {
-            gchar *commit = gtv_engine_process(m_pEngine, '\n', NULL);
-            if (commit) {
-                UpdateCompUtf8(this, pic, commit);
-                NotifyWordFromCommit(commit);
-                g_free(commit);
+            gchar *word = gtv_engine_buffer(m_pEngine);
+            if (word && *word) {
+                NotifyTrayWord(word);
             }
+            g_free(word);
             EndComposition(pic, TRUE);
             gtv_engine_reset(m_pEngine);
             gtv_suggest_hide();
-            *pfEaten = TRUE;
+            *pfEaten = FALSE;
         }
         return S_OK;
     }
