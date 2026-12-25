@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.44" date="2026-12-25">
+      <description>
+        <p>Sửa lỗi nhấn Enter khi đang gõ dở từ trên Windows TSF làm mất nội dung ở ô nhập nhiều dòng: chốt composition sạch không chèn LF thô và chuyển tiếp phím Enter cho ứng dụng.</p>
+      </description>
+    </release>
     <release version="0.9.43" date="2026-12-25">
       <description>
         <p>Sửa lỗi chính tả g+e/ê, kiểm tra UTF-8 khi chuyển mã, làm mới cache app_dicts khi lưu, bật strict vet trên Linux CI, bổ sung test-verdir trên macOS CI, chạy npm test trên Pages CI, dọn cảnh báo biên dịch và mở rộng unit tests.</p>
