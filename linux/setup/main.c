@@ -454,6 +454,7 @@ static void update_preview(){
     gtk_label_set_markup(GTK_LABEL(lbl_preview), txt);
 }
 static void on_modern_toggled(GtkWidget *w, gpointer data){
+    (void)w; (void)data;
     update_preview();
 }
 
@@ -555,6 +556,7 @@ static void on_suggest_toggled(GtkWidget *w, gpointer data){
 }
 
 static void on_save(GtkWidget *w, gpointer data){
+    (void)w;
     GtkWindow *win = GTK_WINDOW(data);
     const char *method = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(rb_vni)) ? "vni" : "telex";
     const char *modern = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(cb_modern)) ? "true" : "false";
@@ -593,6 +595,7 @@ static void on_save(GtkWidget *w, gpointer data){
     gtk_main_quit();
 }
 static void on_cancel(GtkWidget *w, gpointer data){
+    (void)w; (void)data;
     gtk_main_quit();
 }
 typedef struct {

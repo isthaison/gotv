@@ -391,6 +391,10 @@ GPtrArray *gtv_app_dicts_load(const gchar *directory) {
     return rules;
 }
 
+G_LOCK_DEFINE_STATIC(app_dicts_cache_lock);
+static GHashTable *app_dicts_cache = NULL;
+static gchar *app_dicts_sig = NULL;
+
 gboolean gtv_app_dicts_save(const GPtrArray *rules, const gchar *directory, GError **error) {
     gchar *dir = directory ? g_strdup(directory) : gtv_user_path(g_get_user_config_dir(), NULL);
     if (g_mkdir_with_parents(dir, 0755) != 0) {
@@ -420,15 +424,16 @@ gboolean gtv_app_dicts_save(const GPtrArray *rules, const gchar *directory, GErr
         }
     }
     gboolean ok = g_key_file_save_to_file(file, path, error);
+    if (ok) {
+        G_LOCK(app_dicts_cache_lock);
+        g_clear_pointer(&app_dicts_sig, g_free);
+        G_UNLOCK(app_dicts_cache_lock);
+    }
     g_free(path);
     g_key_file_unref(file);
     g_free(dir);
     return ok;
 }
-
-G_LOCK_DEFINE_STATIC(app_dicts_cache_lock);
-static GHashTable *app_dicts_cache = NULL;
-static gchar *app_dicts_sig = NULL;
 
 static gchar *app_dicts_signature(const gchar *user_cfg_path) {
     GStatBuf st;

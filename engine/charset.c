@@ -290,7 +290,7 @@ static void append_viqr(GString *out, gunichar ch) {
 }
 
 gchar *gtv_charset_convert_utf8(const gchar *utf8, GtvCharset charset) {
-    if (!utf8) return NULL;
+    if (!utf8 || !g_utf8_validate(utf8, -1, NULL)) return NULL;
     if (charset == GTV_CHARSET_UNICODE) return g_strdup(utf8);
     init_charset();
     GString *out = g_string_sized_new(strlen(utf8) * 2 + 1);

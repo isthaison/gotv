@@ -18,7 +18,7 @@ Chào mừng và cảm ơn bạn đã quan tâm đóng góp cho **GoTV**! Dự �
   * `engine/`: Lõi xử lý âm tiết tiếng Việt (C thuần, chuẩn POSIX/C99/C11, độc lập 100% không phụ thuộc GUI/OS).
   * `windows/`: TSF (Text Services Framework) Text Service và khay hệ thống cho Windows 10/11.
   * `macos/`: Native InputMethodKit adapter cho macOS (Apple Silicon & Intel).
-  * `linux/`: IBus adapter cho Linux (Ubuntu/GNOME, Fedora, Arch).
+  * `linux/`: IBus và Fcitx5 adapter cùng giao diện cấu hình/khay cho Linux (Ubuntu/GNOME, Fedora, Arch).
   * `web/`: Trang chủ và bộ gõ web demo tương tác.
 
 ---
@@ -30,9 +30,10 @@ Chào mừng và cảm ơn bạn đã quan tâm đóng góp cho **GoTV**! Dự �
    ```bash
    git checkout -b feature/ten-tinh-nang
    ```
-3. Chạy kiểm thử toàn bộ trước khi commit:
+3. Chạy kiểm thử và kiểm tra cảnh báo biên dịch trước khi commit:
    - Trên Windows: `.\gtv.cmd test`
-   - Trên Linux/macOS: `./gtv.sh test`
+   - Trên Linux/macOS: `./gtv.sh test` và `./gtv.sh vet` (hoặc `make test vet` trên Linux để kiểm tra `-Wall -Wextra -Werror`)
+   - Nếu chỉnh sửa `web/`: `cd web && npm test`
 4. Commit thay đổi tuân theo quy ước [Conventional Commits](https://www.conventionalcommits.org/):
    - `feat(...)`: Tính năng mới
    - `fix(...)`: Sửa lỗi

@@ -21,6 +21,13 @@ static void test_app_dir(void) {
     d = gtv_app_dir_for_module("E:/git/gotv/build/win/gotv.exe");
     g_assert_cmpstr(d, ==, "E:/git/gotv/build/win");
     g_free(d);
+    /* Case-insensitive VER folder and root-slash dirname edge cases. */
+    d = gtv_app_dir_for_module("C:\\GoTV\\VER\\0.8.12\\gotv.exe");
+    g_assert_cmpstr(d, ==, "C:\\GoTV");
+    g_free(d);
+    d = gtv_app_dir_for_module("/gotv.exe");
+    g_assert_cmpstr(d, ==, "/");
+    g_free(d);
     /* Degenerate input never returns NULL. */
     d = gtv_app_dir_for_module("");
     g_assert_nonnull(d);
@@ -47,6 +54,17 @@ static void test_current_and_dir(void) {
     g_assert_cmpstr(vd, ==, want);
     g_free(want);
     g_free(vd);
+    /* Whitespace/CRLF + multi-line current.txt keeps first line; empty -> NULL. */
+    g_assert_true(g_file_set_contents(cur, "  0.8.13 \r\n0.8.11\n", -1, NULL));
+    g_free(ver);
+    ver = gtv_ver_current(tmp);
+    g_assert_cmpstr(ver, ==, "0.8.13");
+    g_assert_true(g_file_set_contents(cur, "  \r\n  ", -1, NULL));
+    g_assert_null(gtv_ver_current(tmp));
+    g_assert_null(gtv_ver_current(NULL));
+    vd = gtv_ver_dir(NULL, "0.8.12");
+    g_assert_cmpstr(vd, ==, ".");
+    g_free(vd);
     g_free(ver);
     g_free(cur);
     g_remove(tmp);
@@ -59,6 +77,10 @@ static void test_ver_cmp(void) {
     g_assert_cmpint(gtv_ver_cmp("0.8.12", "0.8.12"), ==, 0);
     g_assert_cmpint(gtv_ver_cmp("1.0", "0.9.9"), >, 0);
     g_assert_cmpint(gtv_ver_cmp("0.8", "0.8.0"), ==, 0);
+    g_assert_cmpint(gtv_ver_cmp("0.8.12.1", "0.8.12.0"), >, 0);
+    g_assert_cmpint(gtv_ver_cmp("1.0.0.0", "1"), ==, 0);
+    g_assert_cmpint(gtv_ver_cmp(NULL, "0.1"), <, 0);
+    g_assert_cmpint(gtv_ver_cmp("", ""), ==, 0);
 }
 
 static void test_forward(void) {

@@ -107,6 +107,8 @@ static void suggest_task_data_free(gpointer data) {
 }
 
 static void suggest_worker_thread(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable) {
+    (void)source_object;
+    (void)cancellable;
     SuggestTaskData *d = task_data;
     if (g_task_return_error_if_cancelled(task)) return;
     GPtrArray *results = suggest_for_app(&d->config, d->app_id, d->context, d->preedit, d->bad);

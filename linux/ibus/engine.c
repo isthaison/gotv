@@ -82,7 +82,7 @@ static void learn_fix(IBusGoTVEngine *e,const gchar *typed,const gchar *correcti
     load_learned_fixes(e);
     if(gtv_fixes_learn(e->learned_fixes,typed,correction))save_learned_fixes(e);
 }
-static gchar *learned_fix_for(IBusGoTVEngine *e,const gchar *word){
+static G_GNUC_UNUSED gchar *learned_fix_for(IBusGoTVEngine *e,const gchar *word){
     load_learned_fixes(e);
     return gtv_fixes_lookup(e->learned_fixes,word);
 }
@@ -196,6 +196,7 @@ static void show_candidates(IBusGoTVEngine *e, IBusEngine *engine, GPtrArray *su
 }
 
 static void on_suggest_ready(GObject *source, GAsyncResult *res, gpointer user_data){
+    (void)source;
     IBusGoTVEngine *e = user_data;
     GError *error = NULL;
     GPtrArray *sugs = gtv_suggest_combined_finish(res, &error);
@@ -231,6 +232,7 @@ static gboolean request_suggestions(gpointer data){
 
 /* Đẩy preedit không gạch đỏ — giao diện phẳng sạch sẽ tuyệt đối */
 static void push_preedit(IBusGoTVEngine *e, IBusEngine *engine, guint cursor, gboolean visible){
+    (void)cursor;
     glong plen=g_utf8_strlen(e->preedit->str, -1);
     debug_log("[push_preedit] str='%s' plen=%ld visible=%d\n", e->preedit->str, plen, visible);
     gboolean is_emoji=(e->preedit->str[0]==':' || e->preedit->str[0]==';' || e->preedit->str[0]=='<' || e->preedit->str[0]=='(');
@@ -810,6 +812,7 @@ static IBusBus *bus=NULL;
 static IBusFactory *factory=NULL;
 static gint engine_id = 0;
 static IBusEngine* create_engine_cb(IBusFactory *f, const gchar *engine_name, gpointer user_data){
+    (void)f; (void)user_data;
     gchar *path = g_strdup_printf("/org/freedesktop/IBus/Engine/%d", ++engine_id);
     GDBusConnection *conn = ibus_bus_get_connection(bus);
     IBusEngine *engine = g_object_new(ibus_gotv_engine_get_type(), "engine-name",engine_name,"object-path",path,"connection",conn,"has-focus-id",TRUE,NULL);
@@ -859,6 +862,7 @@ static void install_crash_handlers(void){
 }
 
 static void bus_connected_cb(IBusBus *b, gpointer user_data){
+    (void)b; (void)user_data;
     IBusComponent *c = NULL;
     if(g_file_test("/usr/share/ibus/component/gotv.xml", G_FILE_TEST_EXISTS)){
         c = ibus_component_new_from_file("/usr/share/ibus/component/gotv.xml");

@@ -208,6 +208,30 @@ static void test_spelling(void) {
     g_assert_false(spell_word_valid("thnah"));
     g_assert_false(spell_word_valid("tahnh"));
     g_assert_false(spell_word_valid("truogn"));
+    /* Orthography (c/k, g/gh, ng/ngh), open ă/â, voiceless stop tones, and raw w/f/j/z. */
+    g_assert_true(spell_word_valid("ké"));
+    g_assert_true(spell_word_valid("cá"));
+    g_assert_false(spell_word_valid("cé"));
+    g_assert_false(spell_word_valid("cì"));
+    g_assert_true(spell_word_valid("ghé"));
+    g_assert_true(spell_word_valid("nghĩ"));
+    g_assert_true(spell_word_valid("giếng"));
+    g_assert_true(spell_word_valid("gì"));
+    g_assert_false(spell_word_valid("ghá"));
+    g_assert_false(spell_word_valid("nghá"));
+    g_assert_false(spell_word_valid("gè"));
+    g_assert_false(spell_word_valid("gế"));
+    g_assert_false(spell_word_valid("ngì"));
+    g_assert_false(spell_word_valid("ngé"));
+    g_assert_false(spell_word_valid("bă"));
+    g_assert_false(spell_word_valid("câ"));
+    g_assert_true(spell_word_valid("cân"));
+    g_assert_false(spell_word_valid("bảc"));
+    g_assert_false(spell_word_valid("bãch"));
+    g_assert_true(spell_word_valid("bạch"));
+    g_assert_false(spell_word_valid("báà"));
+    g_assert_false(spell_word_valid("win"));
+    g_assert_false(spell_word_valid("far"));
 
     /* Disabled suggestions return nothing, even for known typos. */
     GtvConfig config={.suggest_enabled=FALSE};
@@ -289,10 +313,30 @@ static void test_dict(void) {
     g_assert_cmpuint(out->len, >, 0);
     g_assert_cmpstr(g_ptr_array_index(out, 0), ==, "ienumerable");
     g_ptr_array_set_size(out, 0);
-    /* Toggle helper. */
+    /* Toggle, alias normalization, and fallback helpers. */
+    g_assert_null(gtv_dict_catalog_get(gtv_dict_catalog_count()));
+    g_assert_nonnull(gtv_dict_catalog_find("sql"));
+    g_assert_nonnull(gtv_dict_catalog_find("cs"));
+    g_assert_nonnull(gtv_dict_catalog_find("cpp"));
+    g_assert_null(gtv_dict_catalog_find(""));
+    g_assert_null(gtv_dict_catalog_find("nonexistent"));
+    g_assert_true(gtv_dict_lang_enabled("vi,c++", "cpp"));
+    g_assert_false(gtv_dict_lang_enabled("vi,c++", "nonexistent"));
     gchar *toggled = gtv_dict_lang_toggle("vi,tsql", "csharp", TRUE);
     g_assert_cmpstr(toggled, ==, "vi,tsql,csharp");
     g_free(toggled);
+    toggled = gtv_dict_lang_toggle("vi,tsql", "sql", FALSE);
+    g_assert_cmpstr(toggled, ==, "vi");
+    g_free(toggled);
+    toggled = gtv_dict_lang_toggle("c", "cpp", FALSE);
+    g_assert_cmpstr(toggled, ==, "vi");
+    g_free(toggled);
+    toggled = gtv_dict_lang_toggle("c++", "unknown", TRUE);
+    g_assert_cmpstr(toggled, ==, "c");
+    g_free(toggled);
+    gtv_dict_set_langs("unknown-pack");
+    g_assert_cmpstr(gtv_dict_get_langs(), ==, "vi");
+    gtv_dict_set_langs("vi,t-sql,c,c#");
     /* Completions are alphabetical; every hit shares the (folded) prefix. */
     gtv_dict_complete("thong", out, 5);
     g_assert_cmpuint(out->len, >, 0);
@@ -390,11 +434,15 @@ static void test_config_defaults(void) {
 }
 
 static void test_learn(void) {
-    /* word_key normalization. */
+    /* word_key normalization & rejection. */
     gchar *k = gtv_word_key("KÔNG");
+    g_assert_cmpstr(k, ==, "kông"); g_free(k);
+    k = gtv_word_key("ko\xCC\x82ng"); /* NFD -> NFC */
     g_assert_cmpstr(k, ==, "kông"); g_free(k);
     g_assert_null(gtv_word_key(""));
     g_assert_null(gtv_word_key("a b"));
+    g_assert_null(gtv_word_key("1abc"));
+    g_assert_null(gtv_word_key("\xff"));
     g_assert_null(gtv_word_key(NULL));
     /* Roundtrip through real files in a temp dir. */
     gchar *tmp = g_dir_make_tmp("gotv-learn-XXXXXX", NULL);
@@ -408,6 +456,8 @@ static void test_learn(void) {
     g_assert_false(gtv_words_learn(words, "a b"));
     g_assert_true(gtv_fixes_learn(fixes, "HOĂC", "Hoặc"));
     g_assert_false(gtv_fixes_learn(fixes, "hoăc", "hoặc")); /* dup */
+    g_assert_true(gtv_fixes_learn(fixes, "hoăc", "hoặt")); /* update existing */
+    g_assert_true(gtv_fixes_learn(fixes, "hoăc", "hoặc"));
     g_assert_false(gtv_fixes_learn(fixes, "x", "x")); /* identical */
     g_assert_true(gtv_words_save(words, wp));
     g_assert_true(gtv_fixes_save(fixes, fp));
@@ -420,11 +470,26 @@ static void test_learn(void) {
     gchar *f = gtv_fixes_lookup(fixes, "HOĂC");
     g_assert_cmpstr(f, ==, "hoặc"); g_free(f);
     g_assert_null(gtv_fixes_lookup(fixes, "việt"));
-    /* Completions straight from the shared table. */
+    /* Parser tolerates comments, blank lines, CRLF, and malformed entries. */
+    gtv_words_parse(words, "# comment\r\n\r\n  thống  \r\n1bad\r\n");
+    g_assert_true(g_hash_table_contains(words, "thống"));
+    g_assert_false(g_hash_table_contains(words, "1bad"));
+    gtv_fixes_parse(fixes, "# comment\r\nbadline\r\nx=x\r\nthog = thông\r\n");
+    f = gtv_fixes_lookup(fixes, "thog");
+    g_assert_cmpstr(f, ==, "thông"); g_free(f);
+    /* Completions: exact prefix beats accent-folded, self excluded, capped by max. */
     GPtrArray *out = g_ptr_array_new_with_free_func(g_free);
-    gtv_learned_completions(words, "thong", out, 5);
-    g_assert_cmpuint(out->len, ==, 1);
+    gtv_learned_completions(words, "thôn", out, 5);
+    g_assert_cmpuint(out->len, ==, 2);
     g_assert_cmpstr(g_ptr_array_index(out, 0), ==, "thông");
+    g_assert_cmpstr(g_ptr_array_index(out, 1), ==, "thống");
+    g_ptr_array_set_size(out, 0);
+    gtv_learned_completions(words, "thông", out, 5);
+    g_assert_cmpuint(out->len, ==, 1);
+    g_assert_cmpstr(g_ptr_array_index(out, 0), ==, "thống");
+    g_ptr_array_set_size(out, 0);
+    gtv_learned_completions(words, "thon", out, 1);
+    g_assert_cmpuint(out->len, ==, 1);
     g_ptr_array_unref(out);
     g_hash_table_unref(words); g_hash_table_unref(fixes);
     g_remove(wp); g_free(wp);
@@ -477,6 +542,7 @@ static void test_random_input(void) {
     g_rand_free(rng);
 }
 static void on_async_suggest_done(GObject *src, GAsyncResult *res, gpointer data){
+    (void)src;
     gboolean *done = data;
     GError *error = NULL;
     GPtrArray *out = gtv_suggest_combined_finish(res, &error);
@@ -875,6 +941,20 @@ static void test_app_dicts(void) {
     g_assert_cmpstr(gtv_config_resolve_dicts(&cfg, "com.microsoft.VSCode", tmp, out, sizeof(out)), ==, "vi,c,csharp,en");
     g_assert_cmpstr(gtv_config_resolve_dicts(&cfg, "notepad.exe", tmp, out, sizeof(out)), ==, "vi");
 
+    /* Same-second, equal-length rule update must invalidate app_dicts_cache. */
+    rules = g_ptr_array_new_with_free_func((GDestroyNotify)gtv_app_dict_rule_free);
+    GtvAppDictRule *rc1 = g_new0(GtvAppDictRule, 1);
+    rc1->app_id = g_strdup("demo.exe");
+    rc1->dicts = g_strdup("vi,cs");
+    g_ptr_array_add(rules, rc1);
+    g_assert_true(gtv_app_dicts_save(rules, tmp, NULL));
+    g_assert_cmpstr(gtv_config_resolve_dicts(&cfg, "demo.exe", tmp, out, sizeof(out)), ==, "vi,cs");
+    g_free(rc1->dicts);
+    rc1->dicts = g_strdup("vi,en");
+    g_assert_true(gtv_app_dicts_save(rules, tmp, NULL));
+    g_assert_cmpstr(gtv_config_resolve_dicts(&cfg, "demo.exe", tmp, out, sizeof(out)), ==, "vi,en");
+    g_ptr_array_unref(rules);
+
     /* End-to-end suggestion switching by app_id using the process user config dir. */
     gchar *gotv_dir = gtv_user_path(g_get_user_config_dir(), NULL);
     g_assert_cmpint(g_mkdir_with_parents(gotv_dir, 0700), ==, 0);
@@ -949,6 +1029,16 @@ static void test_charset(void) {
     g_free(viqr);
     g_free(vni);
     g_free(tcvn);
+
+    /* Invalid UTF-8, NULL, empty, and out-of-range charset edge cases. */
+    g_assert_null(gtv_charset_convert_utf8(NULL, GTV_CHARSET_VNI));
+    g_assert_null(gtv_charset_convert_utf8("\xff", GTV_CHARSET_VNI));
+    g_assert_null(gtv_charset_convert_utf8("\xff", GTV_CHARSET_UNICODE));
+    g_assert_null(gtv_charset_convert_between_utf8("\xff", GTV_CHARSET_UNICODE, GTV_CHARSET_VNI));
+    g_assert_null(gtv_charset_convert_between_utf8("abc", (GtvCharset)99, GTV_CHARSET_UNICODE));
+    gchar *empty_out = gtv_charset_convert_between_utf8("", GTV_CHARSET_VNI, GTV_CHARSET_TCVN3);
+    g_assert_cmpstr(empty_out, ==, "");
+    g_free(empty_out);
 
     gchar *tmp = g_dir_make_tmp("gotv-charset-cfg-XXXXXX", NULL);
     g_assert_nonnull(tmp);

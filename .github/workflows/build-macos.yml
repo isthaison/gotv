@@ -27,20 +27,18 @@ jobs:
           brew install glib pkg-config
 
       - name: Build and test core engine
-        # Same suites as Windows (engine + support + algorithm):
+        # Same suites as Linux and Windows (engine + support + algorithm + verdir):
         # the IBus/GTK tests stay Linux-only.
         run: |
           mkdir -p build/macos
           CORE_CFLAGS="$(pkg-config --cflags glib-2.0 gio-2.0) -Iengine"
           CORE_LIBS="$(pkg-config --libs glib-2.0 gio-2.0) -lm"
-          clang -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter \
-            $CORE_CFLAGS tests/test_engine.c engine/*.c $CORE_LIBS \
-            -o build/macos/test-engine
-          clang -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter \
-            $CORE_CFLAGS tests/test_support.c engine/*.c $CORE_LIBS \
-            -o build/macos/test-support
-          GTV_DATA_DIR="$PWD/data" ./build/macos/test-engine
-          GTV_DATA_DIR="$PWD/data" ./build/macos/test-support
+          for name in engine support verdir; do
+            clang -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter \
+              $CORE_CFLAGS "tests/test_${name}.c" engine/*.c $CORE_LIBS \
+              -o "build/macos/test-${name}"
+            GTV_DATA_DIR="$PWD/data" "./build/macos/test-${name}"
+          done
 
       - name: Build GoTV.app bundle
         run: |

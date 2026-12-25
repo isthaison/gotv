@@ -207,6 +207,83 @@ static void TestTelexLateHornAndStroke(void) {
   g_assert_cmpstr(got,==,cases[i][1]);g_free(got);
  }
 }
+static void TestTonePlacementAndEdgeCases(void) {
+ const struct { const gchar *input; gboolean modern; const gchar *want; } telex_cases[] = {
+  {"hoaf", TRUE, "hoà"},
+  {"hoaf", FALSE, "hòa"},
+  {"hoef", TRUE, "hoè"},
+  {"hoef", FALSE, "hòe"},
+  {"thuyf", TRUE, "thuỳ"},
+  {"thuyf", FALSE, "thùy"},
+  {"quyf", TRUE, "quỳ"},
+  {"quyf", FALSE, "quỳ"},
+  {"giaf", TRUE, "già"},
+  {"giaf", FALSE, "già"},
+  {"toansz", TRUE, "toan"},
+  {"hoafz", FALSE, "hoa"},
+  {"az", TRUE, "az"},
+  {"{", TRUE, "ƯƠ"},
+  {"{{", TRUE, "{"},
+  {"}", TRUE, "Ư"},
+  {"}}", TRUE, "}"},
+  {"", TRUE, ""},
+ };
+ for (guint i=0;i<G_N_ELEMENTS(telex_cases);i++) {
+  gchar *got=gtv_transform(telex_cases[i].input,GTV_TELEX,telex_cases[i].modern);
+  g_assert_cmpstr(got,==,telex_cases[i].want);g_free(got);
+ }
+ g_assert_null(gtv_transform(NULL,GTV_TELEX,TRUE));
+ g_assert_null(gtv_transform("\xff",GTV_TELEX,TRUE));
+}
+static void TestAnalyzeSyllable(void) {
+ GtvSyllableAnalysis a;
+ g_assert_false(gtv_analyze_syllable("việt",NULL));
+ g_assert_false(gtv_analyze_syllable(NULL,&a));
+ g_assert_false(gtv_analyze_syllable("",&a));
+ g_assert_false(gtv_analyze_syllable("\xff",&a));
+ g_assert_false(gtv_analyze_syllable("abc1",&a));
+ g_assert_false(gtv_analyze_syllable("bk",&a));
+ g_assert_false(gtv_analyze_syllable("aba",&a));
+ g_assert_false(gtv_analyze_syllable("ab",&a));
+
+ /* Valid onset in progress */
+ g_assert_true(gtv_analyze_syllable("đ",&a));
+ g_assert_true(a.is_valid);
+ g_assert_cmpstr(a.onset,==,"đ");
+ g_assert_cmpstr(a.nucleus,==,"-");
+ g_assert_cmpstr(a.coda,==,"-");
+ g_assert_cmpint(a.tone,==,TONE_NONE);
+ g_assert_cmpstr(a.diac_name,==,"Gạch ngang (đ)");
+
+ /* Full syllables: qu-onset, empty onset, multi-diacritic, open coda */
+ g_assert_true(gtv_analyze_syllable("quốc",&a));
+ g_assert_true(a.is_valid);
+ g_assert_cmpstr(a.onset,==,"qu");
+ g_assert_cmpstr(a.nucleus,==,"ố");
+ g_assert_cmpstr(a.coda,==,"c");
+ g_assert_cmpint(a.tone,==,TONE_SAC);
+ g_assert_cmpstr(a.diac_name,==,"Mũ (â/ê/ô)");
+
+ g_assert_true(gtv_analyze_syllable("ăn",&a));
+ g_assert_cmpstr(a.onset,==,"(Trống)");
+ g_assert_cmpstr(a.nucleus,==,"ă");
+ g_assert_cmpstr(a.coda,==,"n");
+ g_assert_cmpint(a.tone,==,TONE_NONE);
+ g_assert_cmpstr(a.diac_name,==,"Trăng (ă)");
+
+ g_assert_true(gtv_analyze_syllable("được",&a));
+ g_assert_cmpstr(a.onset,==,"đ");
+ g_assert_cmpstr(a.nucleus,==,"ượ");
+ g_assert_cmpstr(a.coda,==,"c");
+ g_assert_cmpint(a.tone,==,TONE_NANG);
+ g_assert_cmpstr(a.diac_name,==,"Móc (ơ/ư), Gạch ngang (đ)");
+
+ g_assert_true(gtv_analyze_syllable("à",&a));
+ g_assert_cmpstr(a.onset,==,"(Trống)");
+ g_assert_cmpstr(a.nucleus,==,"à");
+ g_assert_cmpstr(a.coda,==,"(Trống)");
+ g_assert_cmpint(a.tone,==,TONE_HUYEN);
+}
 int main(int argc,char **argv) {
  g_test_init(&argc,&argv,NULL); gtv_init();
  g_test_add_func("/engine/telex",test_telex);
@@ -215,5 +292,7 @@ int main(int argc,char **argv) {
  g_test_add_func("/engine/TestAutoPromoteDiphthongPreservesMarks",TestAutoPromoteDiphthongPreservesMarks);
  g_test_add_func("/engine/TestTelexMarkedVowelBeforeFinalConsonant",TestTelexMarkedVowelBeforeFinalConsonant);
  g_test_add_func("/engine/TestTelexLateHornAndStroke",TestTelexLateHornAndStroke);
+ g_test_add_func("/engine/TestTonePlacementAndEdgeCases",TestTonePlacementAndEdgeCases);
+ g_test_add_func("/engine/TestAnalyzeSyllable",TestAnalyzeSyllable);
  return g_test_run();
 }

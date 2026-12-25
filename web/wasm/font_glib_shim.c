@@ -1162,22 +1162,6 @@ g_utf8_next_char(const gchar *text)
     return text + length;
 }
 
-static guint
-decode_utf8(const gchar *text, gunichar *out, glong max_bytes,
-            glong *bytes_read)
-{
-    glong used = 0;
-    guint count = 0;
-    while (text[used] && (max_bytes < 0 || used < max_bytes)) {
-        out[count++] = g_utf8_get_char(text + used);
-        const gchar *next = g_utf8_next_char(text + used);
-        used = next - text;
-    }
-    if (bytes_read)
-        *bytes_read = used;
-    return count;
-}
-
 gunichar *
 g_utf8_to_ucs4(const gchar *text, glong length, glong *items_read,
                glong *items_written, GError **error)

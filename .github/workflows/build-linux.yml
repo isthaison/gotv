@@ -32,6 +32,9 @@ jobs:
       - name: Run Test Suite
         run: make test
 
+      - name: Run Strict Vet
+        run: make vet
+
       - name: Build Fcitx5 Adapter
         run: make fcitx5
 

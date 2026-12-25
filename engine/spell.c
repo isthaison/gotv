@@ -50,6 +50,14 @@ gboolean is_valid_onset(const gunichar *ucs, glong first_v){
     return FALSE;
 }
 
+static glong effective_first_vowel(const gunichar *ucs, glong len, glong first_v){
+    if(first_v == 1 && len > 2 && is_vowel(ucs[2])){
+        gunichar c0 = bare_lower(ucs[0]), c1 = bare_lower(ucs[1]);
+        if((c0 == 'g' && c1 == 'i') || (c0 == 'q' && c1 == 'u')) return 2;
+    }
+    return first_v;
+}
+
 gboolean spell_word_valid(const char *utf8){
     if(!utf8 || !*utf8) return TRUE;
     glong len = 0;
@@ -101,18 +109,17 @@ gboolean spell_word_valid(const char *utf8){
             g_free(ucs);
             return ok_onset;
         }
-        glong eff_v = first_v;
-        if(first_v == 1 && bare_lower(ucs[0]) == 'g' && bare_lower(ucs[1]) == 'i' && len > 2 && is_vowel(ucs[2])){
-            eff_v = 2;
-        } else if(first_v == 1 && bare_lower(ucs[0]) == 'q' && bare_lower(ucs[1]) == 'u' && len > 2 && is_vowel(ucs[2])){
-            eff_v = 2;
-        }
-        if(!is_valid_onset(ucs, eff_v)){
-            g_free(ucs); return FALSE;
-        }
-        for(glong i=eff_v; i<=last_v; i++){
-            if(!is_vowel(ucs[i])){ g_free(ucs); return FALSE; }
-        }
+    } else if(v_count == 0){
+        g_free(ucs); return FALSE;
+    }
+
+    glong eff_first_v = effective_first_vowel(ucs, len, first_v);
+    if(!is_valid_onset(ucs, eff_first_v)){ g_free(ucs); return FALSE; }
+    for(glong i=eff_first_v; i<=last_v; i++){
+        if(!is_vowel(ucs[i])){ g_free(ucs); return FALSE; }
+    }
+
+    if(!has_mark){
         glong u_coda_len = len - 1 - last_v;
         if(u_coda_len > 2){
             g_free(ucs); return FALSE;
@@ -130,20 +137,6 @@ gboolean spell_word_valid(const char *utf8){
         g_free(ucs); return TRUE;
     }
 
-    if(v_count == 0){ g_free(ucs); return FALSE; }
-
-    glong eff_first_v = first_v;
-    if(first_v == 1 && bare_lower(ucs[0]) == 'g' && bare_lower(ucs[1]) == 'i' && len > 2 && is_vowel(ucs[2])){
-        eff_first_v = 2;
-    } else if(first_v == 1 && bare_lower(ucs[0]) == 'q' && bare_lower(ucs[1]) == 'u' && len > 2 && is_vowel(ucs[2])){
-        eff_first_v = 2;
-    }
-    for(glong i=eff_first_v; i<=last_v; i++){
-        if(!is_vowel(ucs[i])){ g_free(ucs); return FALSE; }
-    }
-
-    if(!is_valid_onset(ucs, eff_first_v)){ g_free(ucs); return FALSE; }
-
     gunichar first_v_bare = bare_lower(ucs[eff_first_v]);
     gunichar first_c = bare_lower(ucs[0]);
     if(eff_first_v == 1){
@@ -155,13 +148,15 @@ gboolean spell_word_valid(const char *utf8){
             if(first_v_bare == 'i' || first_v_bare == 'e' || first_v_bare == 'y'){
                 g_free(ucs); return FALSE;
             }
+        } else if(first_c == 'g'){
+            if(first_v_bare == 'e'){
+                g_free(ucs); return FALSE;
+            }
         }
     } else if(eff_first_v == 2){
         gunichar second_c = bare_lower(ucs[1]);
         if(first_c == 'g' && second_c == 'h'){
             if(first_v_bare != 'i' && first_v_bare != 'e'){ g_free(ucs); return FALSE; }
-        } else if(first_c == 'g' && second_c != 'i'){
-            if(first_v_bare == 'e'){ g_free(ucs); return FALSE; }
         } else if(first_c == 'n' && second_c == 'g'){
             if(first_v_bare == 'i' || first_v_bare == 'e' || first_v_bare == 'y'){ g_free(ucs); return FALSE; }
         }

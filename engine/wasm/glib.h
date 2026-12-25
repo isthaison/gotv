@@ -53,7 +53,9 @@ typedef gint (*GCompareFunc)(gconstpointer a, gconstpointer b);
 
 #define TRUE 1
 #define FALSE 0
+#ifndef NULL
 #define NULL ((void*)0)
+#endif
 
 #define G_N_ELEMENTS(arr) (sizeof(arr) / sizeof((arr)[0]))
 #define GUINT_TO_POINTER(u) ((gpointer)(uintptr_t)(u))
