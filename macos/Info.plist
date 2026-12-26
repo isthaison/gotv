@@ -9,7 +9,7 @@
 	<key>CFBundleExecutable</key>
 	<string>GoTV</string>
 	<key>CFBundleIdentifier</key>
-	<string>vn.gotv.GoTV</string>
+	<string>vn.gotv.inputmethod.GoTV</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -20,11 +20,25 @@
 	<string>0.9.44</string>
 	<key>CFBundleVersion</key>
 	<string>0.9.44</string>
+	<key>InputMethodConnectionName</key>
+	<string>GoTV_Connection</string>
+	<key>InputMethodServerControllerClass</key>
+	<string>GoTVInputController</string>
+	<key>InputMethodServerDelegateClass</key>
+	<string>GoTVInputController</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>10.15</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 GoTV Project (MIT)</string>
+	<key>TISInputSourceID</key>
+	<string>vn.gotv.inputmethod.GoTV</string>
+	<key>TISIntendedLanguage</key>
+	<string>vi</string>
+	<key>tsInputMethodCharacterRepertoireKey</key>
+	<array>
+		<string>Latn</string>
+	</array>
 </dict>
 </plist>

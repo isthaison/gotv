@@ -58,6 +58,10 @@ jobs:
             data/learned-corrections.txt \
             data/learned-words.txt "$APP/Resources/data/"
           plutil -lint "$APP/Info.plist"
+          # A dSYM inside Contents/MacOS is not signable code, so drop it before signing.
+          rm -rf "$APP/MacOS/GoTV.dSYM"
+          codesign --force --sign - build/macos/GoTV.app
+          codesign --verify --strict --verbose=2 build/macos/GoTV.app
           file "$APP/MacOS/GoTV"
           find build/macos/GoTV.app -maxdepth 4 | sort
 
@@ -76,7 +80,11 @@ jobs:
           # 1. Package .pkg installer via Apple native pkgbuild
           mkdir -p "build/macos/pkg_root/Library/Input Methods"
           cp -R build/macos/GoTV.app "build/macos/pkg_root/Library/Input Methods/"
+          # Input methods only load from "Input Methods", so the bundle must not be relocatable.
+          pkgbuild --analyze --root build/macos/pkg_root build/macos/components.plist
+          plutil -replace 0.BundleIsRelocatable -bool NO build/macos/components.plist
           pkgbuild --root build/macos/pkg_root \
+                   --component-plist build/macos/components.plist \
                    --identifier "org.freedesktop.IBus.GoTV" \
                    --version "${APP_VERSION}" \
                    --install-location "/" \
