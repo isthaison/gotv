@@ -395,6 +395,9 @@ mac_build_app() {
     cp data/macros.txt data/emojis.txt data/config data/dict-*.txt \
         data/learned-corrections.txt \
         data/learned-words.txt "$app/Resources/data/"
+    # A dSYM inside Contents/MacOS is not signable code, so drop it before signing.
+    rm -rf -- "$app/MacOS/GoTV.dSYM"
+    codesign --force --sign - build/macos/GoTV.app
     echo "Đã build: build/macos/GoTV.app"
 }
 
