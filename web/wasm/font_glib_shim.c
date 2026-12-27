@@ -1289,8 +1289,8 @@ g_unichar_tolower(gunichar value)
 {
     if (value >= 'A' && value <= 'Z')
         return value + ('a' - 'A');
-    if (value == 0x0110)
-        return 0x0111;
+    if (value == 0x0110 || value == 0x01A0 || value == 0x01AF)
+        return value + 1;
     if ((value >= 0x00C0 && value <= 0x00D6) ||
         (value >= 0x00D8 && value <= 0x00DE) ||
         (value >= 0x0100 && value <= 0x017E && !(value & 1)) ||
@@ -1304,8 +1304,8 @@ g_unichar_toupper(gunichar value)
 {
     if (value >= 'a' && value <= 'z')
         return value - ('a' - 'A');
-    if (value == 0x0111)
-        return 0x0110;
+    if (value == 0x0111 || value == 0x01A1 || value == 0x01B0)
+        return value - 1;
     if ((value >= 0x00E0 && value <= 0x00F6) ||
         (value >= 0x00F8 && value <= 0x00FE) ||
         (value >= 0x0101 && value <= 0x017F && (value & 1)) ||
@@ -1320,7 +1320,7 @@ g_unichar_isupper(gunichar value)
     if ((value >= 'A' && value <= 'Z') ||
         (value >= 0x00C0 && value <= 0x00D6) ||
         (value >= 0x00D8 && value <= 0x00DE) ||
-        value == 0x0110 ||
+        value == 0x0110 || value == 0x01A0 || value == 0x01AF ||
         (value >= 0x0100 && value <= 0x017E && !(value & 1)) ||
         (value >= 0x1EA0 && value <= 0x1EF8 && !(value & 1)))
         return TRUE;

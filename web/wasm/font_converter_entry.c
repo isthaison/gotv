@@ -2,7 +2,7 @@
 
 static guint32 font_output_length;
 static const gchar *font_error_message;
-static const gchar *font_output_family;
+static gchar *font_output_family;
 
 static GBytes *
 convert_font_memory(const guint8 *input, gsize input_length, gint charset,
@@ -48,12 +48,14 @@ convert_font_memory(const guint8 *input, gsize input_length, gint charset,
     target_family = g_strdup_printf("%s-%s", family, suffixes[charset - 1]);
     if (!target_family)
         goto cleanup;
-    font_output_family = target_family;
-    for (guint32 cp = 0; cp <= 0x10FFFF; ++cp) {
-        if (is_vietnamese_candidate(cp) && !pair_lookup(pairs, cp)) {
-            FONT_FAIL(FONT_ERR_INVALID,
-                      "Source font is missing required Vietnamese glyph U+%04X.", cp);
-            goto cleanup;
+    for (guint gi = 0; gi < G_N_ELEMENTS(VIETNAMESE_GROUPS); ++gi) {
+        for (const gchar *p = VIETNAMESE_GROUPS[gi]; *p; p = g_utf8_next_char(p)) {
+            guint32 cp = g_utf8_get_char(p);
+            if (!pair_lookup(pairs, cp)) {
+                FONT_FAIL(FONT_ERR_INVALID,
+                          "Source font is missing required Vietnamese glyph U+%04X.", cp);
+                goto cleanup;
+            }
         }
     }
 
@@ -147,6 +149,9 @@ convert_font_memory(const guint8 *input, gsize input_length, gint charset,
         if (built)
             g_bytes_unref(built);
         built = NULL;
+    } else {
+        font_output_family = target_family;
+        target_family = NULL;
     }
 
 cleanup:
@@ -189,6 +194,8 @@ font_wasm_convert(guint32 input_ptr, guint32 input_length, gint charset)
 {
     font_output_length = 0;
     font_error_message = NULL;
+    g_free(font_output_family);
+    font_output_family = NULL;
     GError *error = NULL;
     GBytes *font = convert_font_memory((const guint8 *)(uintptr_t)input_ptr,
                                        input_length, charset, &error);

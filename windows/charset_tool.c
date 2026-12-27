@@ -511,6 +511,8 @@ static void create_font_family(HWND parent, CharsetPane *s) {
         g_free(wp);
     }
     GtvGeneratedFont *first = g_ptr_array_index(generated, 0);
+    if (s->missing_glyph_cache)
+        g_hash_table_remove_all(s->missing_glyph_cache);
     refresh_font_names(s);
     g_free(s->dst_font_name);
     s->dst_font_name = g_strdup(first->family);
@@ -1161,6 +1163,20 @@ gboolean gtv_charset_pane_handle_hit(HWND parent, int id) {
                 }
                 if (g_remove(f->path) == 0) {
                     reload_library_fonts(s);
+                    if (s->generated_families) {
+                        g_hash_table_remove_all(s->generated_families);
+                        for (guint i = 0; s->library_fonts && i < s->library_fonts->len; i++) {
+                            const GtvGeneratedFont *lf = g_ptr_array_index(s->library_fonts, i);
+                            if (lf && lf->family && lf->charset >= GTV_CHARSET_TCVN3 &&
+                                lf->charset <= GTV_CHARSET_VIQR) {
+                                g_hash_table_replace(s->generated_families,
+                                                     g_ascii_strdown(lf->family, -1),
+                                                     GINT_TO_POINTER(lf->charset));
+                            }
+                        }
+                    }
+                    if (s->missing_glyph_cache)
+                        g_hash_table_remove_all(s->missing_glyph_cache);
                     refresh_font_names(s);
                     update_preview_fonts_and_status(s);
                     gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,

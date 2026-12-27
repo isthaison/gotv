@@ -108,7 +108,7 @@ void init_charset(void){
             gchar decoded[7] = {0};
             g_unichar_to_utf8(ch, decoded);
             gchar *encoded = gtv_charset_convert_utf8(decoded, (GtvCharset)cs);
-            if (g_strcmp0(encoded, decoded) != 0) {
+            if (g_strcmp0(encoded, decoded) != 0 || (ch >= 0x80 && encoded)) {
                 CharsetDecodeToken *token = g_new0(CharsetDecodeToken, 1);
                 token->encoded = encoded;
                 token->decoded = g_strdup(decoded);

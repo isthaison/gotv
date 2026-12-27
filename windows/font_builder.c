@@ -476,22 +476,23 @@ charset_for_family(const gchar *family)
     return 0;
 }
 
+static const gchar *const VIETNAMESE_GROUPS[] = {
+    "aáàảãạ", "ăắằẳẵặ", "âấầẩẫậ", "eéèẻẽẹ", "êếềểễệ",
+    "iíìỉĩị", "oóòỏõọ", "ôốồổỗộ", "ơớờởỡợ", "uúùủũụ",
+    "ưứừửữự", "yýỳỷỹỵ", "AÁÀẢÃẠ", "ĂẮẰẲẴẶ", "ÂẤẦẨẪẬ",
+    "EÉÈẺẼẸ", "ÊẾỀỂỄỆ", "IÍÌỈĨỊ", "OÓÒỎÕỌ", "ÔỐỒỔỖỘ",
+    "ƠỚỜỞỠỢ", "UÚÙỦŨỤ", "ƯỨỪỬỮỰ", "YÝỲỶỸỴ", "dđDĐ"
+};
+
 static gboolean
 is_vietnamese_candidate(guint32 cp)
 {
-    static const gchar *const groups[] = {
-        "aáàảãạ", "ăắằẳẵặ", "âấầẩẫậ", "eéèẻẽẹ", "êếềểễệ",
-        "iíìỉĩị", "oóòỏõọ", "ôốồổỗộ", "ơớờởỡợ", "uúùủũụ",
-        "ưứừửữự", "yýỳỷỹỵ", "AÁÀẢÃẠ", "ĂẮẰẲẴẶ", "ÂẤẦẨẪẬ",
-        "EÉÈẺẼẸ", "ÊẾỀỂỄỆ", "IÍÌỈĨỊ", "OÓÒỎÕỌ", "ÔỐỒỔỖỘ",
-        "ƠỚỜỞỠỢ", "UÚÙỦŨỤ", "ƯỨỪỬỮỰ", "YÝỲỶỸỴ", "dđDĐ"
-    };
     static gsize initialized;
     static GHashTable *candidates;
     if (g_once_init_enter(&initialized)) {
         GHashTable *set = g_hash_table_new(g_direct_hash, g_direct_equal);
-        for (guint i = 0; i < G_N_ELEMENTS(groups); ++i) {
-            for (const gchar *p = groups[i]; *p; p = g_utf8_next_char(p))
+        for (guint i = 0; i < G_N_ELEMENTS(VIETNAMESE_GROUPS); ++i) {
+            for (const gchar *p = VIETNAMESE_GROUPS[i]; *p; p = g_utf8_next_char(p))
                 g_hash_table_add(set, GUINT_TO_POINTER(g_utf8_get_char(p)));
         }
         candidates = set;
@@ -653,15 +654,29 @@ cmap_build(GArray *pairs, GBytes *source_cmap, GError **error)
     g_array_sort(pairs, pair_compare);
     GByteArray *bmp = g_byte_array_new();
     GByteArray *groups = g_byte_array_new();
+    gboolean in_bmp = FALSE;
+    guint32 bmp_start = 0, bmp_end = 0, bmp_glyph = 0;
     gboolean in_group = FALSE;
     guint32 group_start = 0, group_end = 0, group_glyph = 0;
     for (guint i = 0; i < pairs->len; ++i) {
         CmapPair p = g_array_index(pairs, CmapPair, i);
         if (p.codepoint <= 0xFFFE) {
-            guint8 row[4];
-            put16(row, (guint16)p.codepoint);
-            put16(row + 2, p.glyph);
-            g_byte_array_append(bmp, row, 4);
+            if (!in_bmp) {
+                bmp_start = bmp_end = p.codepoint;
+                bmp_glyph = p.glyph;
+                in_bmp = TRUE;
+            } else if (p.codepoint == bmp_end + 1 &&
+                       p.glyph == bmp_glyph + p.codepoint - bmp_start) {
+                bmp_end = p.codepoint;
+            } else {
+                guint8 row[6];
+                put16(row, (guint16)bmp_start);
+                put16(row + 2, (guint16)bmp_end);
+                put16(row + 4, (guint16)(bmp_glyph - bmp_start));
+                g_byte_array_append(bmp, row, 6);
+                bmp_start = bmp_end = p.codepoint;
+                bmp_glyph = p.glyph;
+            }
         }
         if (!in_group) {
             group_start = group_end = p.codepoint;
@@ -679,6 +694,13 @@ cmap_build(GArray *pairs, GBytes *source_cmap, GError **error)
             group_glyph = p.glyph;
         }
     }
+    if (in_bmp) {
+        guint8 row[6];
+        put16(row, (guint16)bmp_start);
+        put16(row + 2, (guint16)bmp_end);
+        put16(row + 4, (guint16)(bmp_glyph - bmp_start));
+        g_byte_array_append(bmp, row, 6);
+    }
     if (in_group) {
         guint8 row[12];
         put32(row, group_start);
@@ -686,9 +708,9 @@ cmap_build(GArray *pairs, GBytes *source_cmap, GError **error)
         put32(row + 8, group_glyph);
         g_byte_array_append(groups, row, 12);
     }
-    guint segs = bmp->len / 4 + 1;
-    guint bmp_count = bmp->len / 4;
-    guint64 format4_len = 16u + (guint64)segs * 8u + (guint64)bmp_count * 2u;
+    guint bmp_segs = bmp->len / 6;
+    guint segs = bmp_segs + 1;
+    guint64 format4_len = 16u + (guint64)segs * 8u;
     if (format4_len > G_MAXUINT16 || groups->len / 12 > G_MAXUINT32) {
         g_byte_array_unref(bmp);
         g_byte_array_unref(groups);
@@ -710,15 +732,14 @@ cmap_build(GArray *pairs, GBytes *source_cmap, GError **error)
     guint end_at = 14, reserved_at = end_at + 2 * segs;
     guint start_at = reserved_at + 2, delta_at = start_at + 2 * segs;
     guint range_at = delta_at + 2 * segs;
-    for (guint i = 0; i < bmp->len / 4; ++i) {
-        guint16 cp = u16(bmp->data + i * 4);
-        guint16 gid = u16(bmp->data + i * 4 + 2);
-        put16(format4->data + end_at + 2 * i, cp);
-        put16(format4->data + start_at + 2 * i, cp);
-        put16(format4->data + delta_at + 2 * i, 0);
-        guint16 ro = (guint16)(2 * segs);
-        put16(format4->data + range_at + 2 * i, ro);
-        put16(format4->data + range_at + 2 * segs + 2 * i, gid);
+    for (guint i = 0; i < bmp_segs; ++i) {
+        guint16 first = u16(bmp->data + i * 6);
+        guint16 last = u16(bmp->data + i * 6 + 2);
+        guint16 delta = u16(bmp->data + i * 6 + 4);
+        put16(format4->data + end_at + 2 * i, last);
+        put16(format4->data + start_at + 2 * i, first);
+        put16(format4->data + delta_at + 2 * i, delta);
+        put16(format4->data + range_at + 2 * i, 0);
     }
     guint sentinel = segs - 1;
     put16(format4->data + end_at + 2 * sentinel, 0xFFFF);
@@ -840,13 +861,32 @@ postscript_name(const gchar *family, const gchar *style)
 {
     gchar *joined = g_strdup_printf("%s-%s", family, style);
     GString *result = g_string_sized_new(strlen(joined));
-    for (const gchar *p = joined; *p; ++p)
-        if (g_ascii_isalnum(*p) || *p == '-')
+    for (const gchar *p = joined; *p; ++p) {
+        if (g_ascii_isalnum(*p)) {
             g_string_append_c(result, *p);
+        } else if (*p == '-' && result->len > 0 &&
+                   result->str[result->len - 1] != '-') {
+            g_string_append_c(result, '-');
+        }
+    }
     g_free(joined);
     if (result->len > 63)
         g_string_truncate(result, 63);
+    while (result->len > 0 && result->str[result->len - 1] == '-')
+        g_string_truncate(result, result->len - 1);
     return g_string_free(result, FALSE);
+}
+
+static GBytes *
+utf8_to_macroman_if_ascii(const gchar *text)
+{
+    if (!text)
+        return NULL;
+    for (const guint8 *p = (const guint8 *)text; *p; ++p) {
+        if (*p < 0x20 || *p > 0x7E)
+            return NULL;
+    }
+    return g_bytes_new(text, strlen(text));
 }
 
 static GBytes *
@@ -912,14 +952,14 @@ name_build(const Sfnt *font, const gchar *family, const gchar *suffix,
             goto fail;
         }
         GBytes *value = NULL;
+        const gchar *replacement = NULL;
+        if (id == 1 || id == 16 || id == 21)
+            replacement = family;
+        else if (id == 4)
+            replacement = full_name;
+        else if (id == 6)
+            replacement = ps_name;
         if (platform == 0 || platform == 3) {
-            const gchar *replacement = NULL;
-            if (id == 1 || id == 16 || id == 21)
-                replacement = family;
-            else if (id == 4)
-                replacement = full_name;
-            else if (id == 6)
-                replacement = ps_name;
             if (replacement) {
                 value = utf8_to_utf16be(replacement, error);
                 if (!value)
@@ -933,6 +973,20 @@ name_build(const Sfnt *font, const gchar *family, const gchar *suffix,
                     g_free(with_suffix);
                     if (!value)
                         goto fail;
+                }
+            }
+        } else if (platform == 1 && encoding == 0) {
+            if (replacement) {
+                value = utf8_to_macroman_if_ascii(replacement);
+            } else if (id == 3) {
+                gchar *current = g_malloc((gsize)n + 1);
+                if (current) {
+                    if (n) memcpy(current, data + storage + old_off, n);
+                    current[n] = '\0';
+                    gchar *with_suffix = g_strdup_printf("%s; generated %s", current, suffix);
+                    value = utf8_to_macroman_if_ascii(with_suffix);
+                    g_free(with_suffix);
+                    g_free(current);
                 }
             }
         }
@@ -2228,16 +2282,17 @@ static guint16
             if (!family || !style)
                 goto failed;
             gchar *target_family = g_strdup_printf("%s-%s", family, suffixes[charset - 1]);
-            for (guint32 cp = 0; cp <= 0x10FFFF; ++cp) {
-                if (!is_vietnamese_candidate(cp))
-                    continue;
-                if (!pair_lookup(pairs, cp)) {
-                    FONT_FAIL(FONT_ERR_INVALID,
-                              "Source font is missing required Vietnamese glyph U+%04X.", cp);
-                    g_free(target_family);
-                    g_free(family);
-                    g_free(style);
-                    goto failed;
+            for (guint gi = 0; gi < G_N_ELEMENTS(VIETNAMESE_GROUPS); ++gi) {
+                for (const gchar *p = VIETNAMESE_GROUPS[gi]; *p; p = g_utf8_next_char(p)) {
+                    guint32 cp = g_utf8_get_char(p);
+                    if (!pair_lookup(pairs, cp)) {
+                        FONT_FAIL(FONT_ERR_INVALID,
+                                  "Source font is missing required Vietnamese glyph U+%04X.", cp);
+                        g_free(target_family);
+                        g_free(family);
+                        g_free(style);
+                        goto failed;
+                    }
                 }
             }
             GHashTable *single_seen = g_hash_table_new(g_direct_hash, g_direct_equal);
@@ -2277,7 +2332,7 @@ static guint16
                 if (n == 1) {
                     gpointer previous = g_hash_table_lookup(single_seen,
                                                             GUINT_TO_POINTER(codepoints[0] + 1));
-                    if (previous && GPOINTER_TO_UINT(previous) != original.glyph) {
+                    if (previous && GPOINTER_TO_UINT(previous) != original.glyph + 1u) {
                         FONT_FAIL(FONT_ERR_CONFLICT,
                                   "Charset maps multiple Unicode letters to U+%04X with different glyphs (%u, %u).",
                                   codepoints[0], GPOINTER_TO_UINT(previous) - 1,

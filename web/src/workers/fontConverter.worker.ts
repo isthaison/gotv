@@ -260,6 +260,9 @@ async function convertFont(
     fail(readCString(exports.memory, exports.font_wasm_error()) || 'Font conversion failed.');
   }
   const outputLength = exports.font_wasm_output_length();
+  if (!outputLength || outputPointer + outputLength > exports.memory.buffer.byteLength) {
+    fail('Font converter returned an invalid output buffer.');
+  }
   const output = new Uint8Array(exports.memory.buffer, outputPointer, outputLength).slice();
   const family = readCString(exports.memory, exports.font_wasm_family());
   if (!family) fail('Font converter did not return a family name.');
@@ -322,11 +325,11 @@ async function run(request: FontConverterRequest): Promise<void> {
       message: `Converting font ${index + 1} of ${fontEntries.length}: ${entry.name}`,
     });
     const source = files.get(entry.name);
-    if (!source) fail(`Could not read font file: ${entry.name}`);
+    if (!source?.length) fail(`Font file is empty or could not be read: ${entry.name}`);
     const converted = await convertFont(wasmModule, source, request.charset);
     familyNames.add(converted.family);
     if (familyNames.size > 1) {
-      fail('All fonts in one ZIP must belong to the same font family.');
+      fail(`All fonts in one ZIP must belong to the same font family (found: ${[...familyNames].join(', ')}).`);
     }
     const destination = outputFontName(entry.name, suffix);
     addOutput(destination, converted.bytes);

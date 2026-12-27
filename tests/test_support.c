@@ -1030,6 +1030,27 @@ static void test_charset(void) {
     g_free(vni);
     g_free(tcvn);
 
+    /* Full 148-character Vietnamese round-trip: VNI and VIQR are lossless. */
+    const gchar *all_vi =
+        "aáàảãạăắằẳẵặâấầẩẫậeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵd đ"
+        "AÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬEÉÈẺẼẸÊẾỀỂỄỆIÍÌỈĨỊOÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢUÚÙỦŨỤƯỨỪỬỮỰYÝỲỶỸỴD Đ";
+    const GtvCharset lossless[] = { GTV_CHARSET_VNI, GTV_CHARSET_VIQR };
+    for (guint ci = 0; ci < G_N_ELEMENTS(lossless); ci++) {
+        gchar *enc = gtv_charset_convert_utf8(all_vi, lossless[ci]);
+        gchar *dec = gtv_charset_convert_between_utf8(enc, lossless[ci], GTV_CHARSET_UNICODE);
+        g_assert_cmpstr(dec, ==, all_vi);
+        g_free(enc);
+        g_free(dec);
+    }
+    /* TCVN3 preserves all lowercase letters (including 'ý' == U+00FD) and plain uppercase. */
+    const gchar *tcvn_lossless =
+        "aáàảãạăắằẳẵặâấầẩẫậeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵdđAĂÂEÊIOÔƠUƯYDĐ";
+    gchar *tcvn_enc = gtv_charset_convert_utf8(tcvn_lossless, GTV_CHARSET_TCVN3);
+    gchar *tcvn_dec = gtv_charset_convert_between_utf8(tcvn_enc, GTV_CHARSET_TCVN3, GTV_CHARSET_UNICODE);
+    g_assert_cmpstr(tcvn_dec, ==, tcvn_lossless);
+    g_free(tcvn_enc);
+    g_free(tcvn_dec);
+
     /* Invalid UTF-8, NULL, empty, and out-of-range charset edge cases. */
     g_assert_null(gtv_charset_convert_utf8(NULL, GTV_CHARSET_VNI));
     g_assert_null(gtv_charset_convert_utf8("\xff", GTV_CHARSET_VNI));

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Download, FileArchive, LockKeyhole, Upload } from 'lucide-react';
 import { Footer } from '../components/Footer';
 import { Navbar } from '../components/Navbar';
@@ -16,12 +16,25 @@ export const FontConverterPage: React.FC<FontConverterPageProps> = ({ basePath =
   const [error, setError] = useState('');
   const [downloadUrl, setDownloadUrl] = useState('');
   const [downloadName, setDownloadName] = useState('');
+  const workerRef = useRef<Worker | null>(null);
+
+  const terminateWorker = () => {
+    if (workerRef.current) {
+      workerRef.current.terminate();
+      workerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    terminateWorker();
+  }, []);
 
   useEffect(() => () => {
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
   }, [downloadUrl]);
 
   const selectFile = (selected: File | null) => {
+    terminateWorker();
     setFile(selected);
     setStatus('');
     setError('');
@@ -30,6 +43,7 @@ export const FontConverterPage: React.FC<FontConverterPageProps> = ({ basePath =
 
   const convert = async () => {
     if (!file || busy) return;
+    terminateWorker();
     setBusy(true);
     setError('');
     setStatus('Reading ZIP file…');
@@ -45,14 +59,16 @@ export const FontConverterPage: React.FC<FontConverterPageProps> = ({ basePath =
       setError(caught instanceof Error ? caught.message : 'Web Workers are not available.');
       return;
     }
+    workerRef.current = worker;
 
     worker.onmessage = (event: MessageEvent<FontConverterResponse>) => {
+      if (workerRef.current !== worker) return;
       const response = event.data;
       if (response.type === 'progress') {
         setStatus(response.message);
         return;
       }
-      worker.terminate();
+      terminateWorker();
       setBusy(false);
       if (response.type === 'error') {
         setError(response.message);
@@ -67,7 +83,8 @@ export const FontConverterPage: React.FC<FontConverterPageProps> = ({ basePath =
     };
 
     worker.onerror = (event) => {
-      worker.terminate();
+      if (workerRef.current !== worker) return;
+      terminateWorker();
       setBusy(false);
       setStatus('');
       setError(event.message || 'An unexpected error occurred while converting fonts.');
@@ -75,6 +92,7 @@ export const FontConverterPage: React.FC<FontConverterPageProps> = ({ basePath =
 
     try {
       const archive = await file.arrayBuffer();
+      if (workerRef.current !== worker) return;
       worker.postMessage({
         type: 'convert',
         archive,
@@ -83,7 +101,8 @@ export const FontConverterPage: React.FC<FontConverterPageProps> = ({ basePath =
         wasmUrl: `${basePath}font-converter.wasm`,
       }, [archive]);
     } catch (caught) {
-      worker.terminate();
+      if (workerRef.current !== worker) return;
+      terminateWorker();
       setBusy(false);
       setStatus('');
       setError(caught instanceof Error ? caught.message : 'Could not read the selected ZIP file.');
