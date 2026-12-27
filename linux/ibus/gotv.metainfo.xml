@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.45" date="2026-12-27">
+      <description>
+        <p>Cải thiện chuyển mã TCVN3/VNI/VIQR, bộ tạo font (cmap/name/PostScript/MacRoman), WASM shim và Web Font Converter</p>
+      </description>
+    </release>
     <release version="0.9.44" date="2026-12-25">
       <description>
         <p>Sửa lỗi nhấn Enter khi đang gõ dở từ trên Windows TSF làm mất nội dung ở ô nhập nhiều dòng: chốt composition sạch không chèn LF thô và chuyển tiếp phím Enter cho ứng dụng.</p>
