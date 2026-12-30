@@ -1,20 +1,20 @@
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Wed, 30 Dec 2026 11:33:18 +0000
+Date: Wed, 30 Dec 2026 13:59:43 +0000
 Description: GoTV - bo go tieng Viet cho Linux
 Label: GoTV
 Origin: GoTV
 Suite: stable
 MD5Sum:
- 81ad83c8925a7633e8a0f37ab44dcebb             1449 main/binary-amd64/Packages
- 91e20d342ba630e9d89ca7abb682ece0              760 main/binary-amd64/Packages.gz
+ 2f713913b0fe2e002da0535b9ae849b0             1449 main/binary-amd64/Packages
+ 7c550ca8cf5f15f6b4d23eca2fa6cf58              758 main/binary-amd64/Packages.gz
 SHA1:
- 8d8b983b8e3c17e1225a1c121f7b80650976a754             1449 main/binary-amd64/Packages
- b52c379ecadd313b90cf6350742cfcc5ba80d7f9              760 main/binary-amd64/Packages.gz
+ 680dc2784533a53508413502b62830f499365c10             1449 main/binary-amd64/Packages
+ afba4ea51c2f2f7fb7d6f9668b1f32668e0d07de              758 main/binary-amd64/Packages.gz
 SHA256:
- a083d9e9caac448b6f09ead0b6786ab6c41139db0c381c53b5a32ea84ad39227             1449 main/binary-amd64/Packages
- bcc1c02f554edf956b70a1502bcce6e5ff5c11996b8e2c287ce8c0ad88205e3e              760 main/binary-amd64/Packages.gz
+ 7634a197aaa1f7f490070ebddd8f0bcea311fb68ddf1a6a74ce315af538334d4             1449 main/binary-amd64/Packages
+ 0b1ef7797a47a2efaa7349f995e0edf930c432009034a2f4c73fa60f6c7ba276              758 main/binary-amd64/Packages.gz
 SHA512:
- 443406dca005afc1513f3af417657afb5a602c6f63a269378c764e598e64201d3ec75399acdf7fe19d817a520d098c0a03965f4858bcf2284bad6b9c9652568c             1449 main/binary-amd64/Packages
- 2e66687e9ddfe5e2bc6ce630b5b3a0f58fc0881f7c76b98e5904fffcb20c1de530fe99ebb163d31f8f4e4faf60a35d39c09e9ab8bd3225753237f8c1d1aa4cf7              760 main/binary-amd64/Packages.gz
+ daaf23e9e8726044b24e0425d11170170f3ddbec0c7ab11fe5ad2461a78c34068e04c173797bb089888e6f1ab6b00e9058b4073b3c4c57937e569e65b5111606             1449 main/binary-amd64/Packages
+ 04121d0a705973d0ba6c03c48fe5e6a97a5f6108df29263b78095c89b4f0881fcf54cd176734ed1e5ebe26fba3799af830c8f030fec1dc0072cbb9d66090059f              758 main/binary-amd64/Packages.gz
