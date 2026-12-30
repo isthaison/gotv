@@ -3,8 +3,12 @@
 
 #pragma code_page(65001)
 
-#ifndef GTV_ORIGINAL_FILENAME
+#ifdef GTV_ENGINE_32
+#define GTV_ORIGINAL_FILENAME "gtv_engine32.dll"
+#define GTV_INTERNAL_NAME     "gtv_engine32"
+#else
 #define GTV_ORIGINAL_FILENAME "gtv_engine.dll"
+#define GTV_INTERNAL_NAME     "gtv_engine"
 #endif
 
 1 VERSIONINFO
@@ -24,7 +28,7 @@ BEGIN
             VALUE "CompanyName",      GTV_PUBLISHER "\0"
             VALUE "FileDescription",  "GoTV Vietnamese TSF Input Engine\0"
             VALUE "FileVersion",      GTV_VERSION_STR "\0"
-            VALUE "InternalName",     "gtv_engine\0"
+            VALUE "InternalName",     GTV_INTERNAL_NAME "\0"
             VALUE "LegalCopyright",   GTV_COPYRIGHT "\0"
             VALUE "OriginalFilename", GTV_ORIGINAL_FILENAME "\0"
             VALUE "ProductName",      GTV_PRODUCT_NAME "\0"

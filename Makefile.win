@@ -185,7 +185,7 @@ $(BUILD_ROOT)/win/windows/stub.o: windows/stub.rc windows/version.h
 
 $(BUILD_ROOT)/win-static/windows/engine.o: windows/engine.rc windows/version.h
 	@mkdir -p $(dir $@)
-	$(WINDRES) -Iwindows --define 'GTV_ORIGINAL_FILENAME="$(ENGINE_DLL_NAME)"' $< -o $@
+	$(WINDRES) -Iwindows $(if $(filter gtv_engine32.dll,$(ENGINE_DLL_NAME)),-DGTV_ENGINE_32) $< -o $@
 
 $(BUILD_ROOT)/win/windows/tsf/%.o: windows/tsf/%.cpp
 	@mkdir -p $(dir $@)
