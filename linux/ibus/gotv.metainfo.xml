@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.0.1" date="2026-12-30">
+      <description>
+        <p>Embed Macro/Emoji/GIF in Settings, add IBus animated GIF preview popup, and fix Windows charset converter display</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-30">
       <description>
         <p>GoTV v1.0.0 — Cross-platform native C Vietnamese IME (Windows TSF, Linux IBus/Fcitx5, macOS IMK, Web/WASM)</p>
