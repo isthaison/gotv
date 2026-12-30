@@ -18,7 +18,7 @@ CORE_LIB := $(BUILD_DIR)/libgotv.a
 CORE_LIBS := $(shell $(PKG_CONFIG) --libs gio-2.0) -lm
 BINS := $(BUILD_DIR)/ibus-engine-gotv $(BUILD_DIR)/ibus-setup-gotv $(BUILD_DIR)/gotv-demo
 
-.PHONY: all build test vet install install-fcitx5 uninstall-fcitx5 clean package help fcitx5
+.PHONY: all build test vet gifs install install-fcitx5 uninstall-fcitx5 clean package help fcitx5
 all: build
 build: $(BINS)
 $(BUILD_DIR)/engine/%.o: engine/%.c engine/engine.h engine/internal.h
@@ -47,6 +47,13 @@ test: $(BUILD_DIR)/test-engine $(BUILD_DIR)/test-support $(BUILD_DIR)/test-verdi
 	@for t in $^; do \
 		$(call RUN_BIN,$$t) || exit 1; \
 	done
+$(BUILD_DIR)/gotv-gifgen: tools/gifgen/main.c
+	@mkdir -p $(@D)
+	$(CC) -O2 -std=gnu11 -Wall -Wextra -Werror $< -lm -o $@
+
+gifs: $(BUILD_DIR)/gotv-gifgen
+	@$(call RUN_BIN,$<)
+
 vet:
 	$(MAKE) build test CFLAGS='-O2 -g -std=gnu11 -Wall -Wextra -Werror' BUILD_DIR=$(BUILD_DIR)/strict
 install: build

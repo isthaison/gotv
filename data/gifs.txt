@@ -1,5 +1,5 @@
-# GoTV bundled Developer GIF shortcuts (type ::keyword or :keyword on Windows)
-# Users can customize or add their own *.gif files in %APPDATA%\gotv\gifs\
+# GoTV bundled Developer GIF shortcuts (generated from tools/gifs-design.conf via `make gifs`)
+# Users can customize or add their own *.gif files in gifs/
 ::lgtm=lgtm.gif
 ::ok=lgtm.gif
 ::approve=lgtm.gif
