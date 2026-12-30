@@ -389,14 +389,9 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
             }
             g_object_set_data_full(G_OBJECT(da), "gtv-thumb", t, gif_thumb_free);
             g_signal_connect(da, "draw", G_CALLBACK(on_gif_thumb_draw), t);
-            gtk_box_pack_start(GTK_BOX(card), da, FALSE, FALSE, 0);
-
-            GtkWidget *label = gtk_label_new(lbl ? lbl : "");
-            gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
-            gtk_style_context_add_class(gtk_widget_get_style_context(label), "gtv-gif-label");
-            gtk_label_set_max_width_chars(GTK_LABEL(label), 24);
-            gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-            gtk_box_pack_start(GTK_BOX(card), label, TRUE, TRUE, 0);
+            gtk_widget_set_halign(da, GTK_ALIGN_CENTER);
+            gtk_box_pack_start(GTK_BOX(card), da, TRUE, FALSE, 0);
+            if(lbl && *lbl) gtk_widget_set_tooltip_text(eb, lbl);
             g_free(lbl);
             g_free(path);
         } else {
