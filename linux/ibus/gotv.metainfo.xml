@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.49" date="2026-12-30">
+      <description>
+        <p>Windows: bo GIF khoi bo cai (tai bo GIF Dev tu GitHub qua WinHTTP khi bam nut), bo gia lap Ctrl+V (chep vao Clipboard), tra bo tu cap nhat ve co che v0.9.45.</p>
+      </description>
+    </release>
     <release version="0.9.48" date="2026-12-30">
       <description>
         <p>Windows: sua loi windres engine.rc (thieu file build v0.9.47), day du PE VERSIONINFO va goi cap nhat ZIP ky so + Zone.Identifier. CI: bo chay trung lap build release tren nhanh main (chi chay tren tag).</p>
