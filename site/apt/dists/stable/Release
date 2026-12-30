@@ -1,20 +1,20 @@
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Wed, 30 Dec 2026 14:40:16 +0000
+Date: Wed, 30 Dec 2026 14:50:28 +0000
 Description: GoTV - bo go tieng Viet cho Linux
 Label: GoTV
 Origin: GoTV
 Suite: stable
 MD5Sum:
- 57ee36b10cc4d7509f39bbb1df18003d             1449 main/binary-amd64/Packages
- 9931d8eb881138b7da202a3a8a00e6d1              759 main/binary-amd64/Packages.gz
+ 226bd73c49d7d4cad20b61bc2a1278ff             1449 main/binary-amd64/Packages
+ e55a1160a74506d74168942b4c4fa6f7              756 main/binary-amd64/Packages.gz
 SHA1:
- 353e733fbf879cb58e6b6b552e382b032c5cd64b             1449 main/binary-amd64/Packages
- 8717801d93939436ea9b880b52641963bda48bd2              759 main/binary-amd64/Packages.gz
+ 11499bcf5dfe5d1c3592d4b5e6e47270b6e1d5bd             1449 main/binary-amd64/Packages
+ 1ddbfa55058e1ec1ac2a48af34e7c7b59b509aab              756 main/binary-amd64/Packages.gz
 SHA256:
- 68cec034bde22f2c814d77b634e681c6f911e87e4f55e445a90f008c7fca8d85             1449 main/binary-amd64/Packages
- 2a19b867f80df59ea6174b44cdd2c33d8c48ad4ed02759ed8bd9433a3c132177              759 main/binary-amd64/Packages.gz
+ 4175b7fbd57ebb6152d76f3969c52bc4f0f65cbc4ea69dd8d706805952c55da3             1449 main/binary-amd64/Packages
+ aef7cc2b85f96eb381efdae6e65c7f6cc461719dc41e8badc2de423990033d1b              756 main/binary-amd64/Packages.gz
 SHA512:
- a52bc2c611a6f6a930e6fafa0bfa6f6c849df02c2e9c4eccd993095344fffe4bbb2cd0df4e819bbb7aaad5e010b732cbdb6339f3dd32810228c5a4640683082b             1449 main/binary-amd64/Packages
- 28454d2daf7d63c1324ccdd3c96fb30f0597e5de854dcf500f394f162627ae3e4f6104526f232b7e2af7f79a76007f9fa5198def4523277830fe8db0d4f9c983              759 main/binary-amd64/Packages.gz
+ 2884fc1b178b941ece1536ae693e99ccd3e8471715b51d665dbe6e39f1f55cf3fda056edd650917f23ed4fd4dd167758d3205f10375f269caa03222f1c8d352d             1449 main/binary-amd64/Packages
+ 6720db30a838f63d05c04781da26806393d6878248768d0dfe59fc884e65c57ff7f8265373a5ca97e6f4c6e052e4feca7950d7dd5ee62c696a85b9e6b82554e1              756 main/binary-amd64/Packages.gz
