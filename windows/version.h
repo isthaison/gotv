@@ -9,9 +9,9 @@
 #define GTV_VERSION_STR "0.9.54.0"
 #define GTV_VERSION_CSV 0,9,54,0
 
-#define GTV_PUBLISHER        "GoTiengViet"
+#define GTV_PUBLISHER        "Thai Son (isthaison)"
 #define GTV_PRODUCT_NAME     "GoTV - Vietnamese Input Method"
-#define GTV_COPYRIGHT        "Copyright (C) 2026 GoTiengViet (isthaison). GPL-3.0"
+#define GTV_COPYRIGHT        "Copyright (C) 2026 Thai Son (isthaison). GPL-3.0"
 #define GTV_TRADEMARKS       "GoTV / GoTiengViet"
 #define GTV_HOMEPAGE         "https://github.com/isthaison/gotv"
 
