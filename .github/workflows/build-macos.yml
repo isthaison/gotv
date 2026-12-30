@@ -60,9 +60,11 @@ jobs:
             -o "$APP/MacOS/GoTV"
           cp macos/Info.plist "$APP/Info.plist"
           printf 'APPL????' > "$APP/PkgInfo"
-          cp data/macros.txt data/emojis.txt data/config data/dict-*.txt \
+          cp data/macros.txt data/emojis.txt data/gifs.txt data/config data/dict-*.txt \
             data/learned-corrections.txt \
             data/learned-words.txt "$APP/Resources/data/"
+          mkdir -p "$APP/Resources/data/gifs"
+          cp data/gifs/*.gif "$APP/Resources/data/gifs/"
           plutil -lint "$APP/Info.plist"
           # A dSYM inside Contents/MacOS is not signable code, so drop it before signing.
           rm -rf "$APP/MacOS/GoTV.dSYM"

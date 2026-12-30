@@ -34,6 +34,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
     BOOL suggestEnabled;
     IMKCandidates *candidates;
     NSMutableArray *currentCandidates;
+    NSMutableDictionary *gifPathsByLabel;
     BOOL candidateWasBad;
     NSString *candidateTyped;
     GHashTable *learnedWords;
@@ -64,6 +65,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
         composing = NO;
 
         currentCandidates = [[NSMutableArray alloc] init];
+        gifPathsByLabel = [[NSMutableDictionary alloc] init];
         candidateWasBad = NO;
         candidateTyped = nil;
         learnedWords = NULL;
@@ -97,6 +99,10 @@ extern void GoTVCheckForUpdates(BOOL manual);
     if (currentCandidates) {
         [currentCandidates release];
         currentCandidates = nil;
+    }
+    if (gifPathsByLabel) {
+        [gifPathsByLabel release];
+        gifPathsByLabel = nil;
     }
     if (candidateTyped) {
         [candidateTyped release];
@@ -206,6 +212,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
             [candidates hide];
         }
         [currentCandidates removeAllObjects];
+        [gifPathsByLabel removeAllObjects];
         candidateWasBad = NO;
         if (candidateTyped) {
             [candidateTyped release];
@@ -215,6 +222,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
     }
 
     [currentCandidates removeAllObjects];
+    [gifPathsByLabel removeAllObjects];
     candidateWasBad = NO;
     if (candidateTyped) {
         [candidateTyped release];
@@ -225,14 +233,43 @@ extern void GoTVCheckForUpdates(BOOL manual);
     gunichar first = g_utf8_get_char(buf);
     glong len = g_utf8_strlen(buf, -1);
     if ((first == ':' || first == ';' || first == '<' || first == '(') && len >= 2) {
-        GPtrArray *sugs = get_emoji_suggestions(buf);
+        GPtrArray *sugs = NULL;
+        if (buf[0] == ':' && buf[1] == ':') {
+            sugs = get_gif_suggestions(buf);
+        } else {
+            sugs = get_emoji_suggestions(buf);
+            if (first == ':' && (!sugs || sugs->len < 5)) {
+                GPtrArray *gifs = get_gif_suggestions(buf);
+                if (gifs) {
+                    if (!sugs) sugs = g_ptr_array_new_with_free_func(g_free);
+                    for (guint i = 0; i < gifs->len && sugs->len < 5; i++) {
+                        [self addUniqueCandidate:sugs cand:(const gchar *)gifs->pdata[i]];
+                    }
+                    g_ptr_array_unref(gifs);
+                }
+            }
+        }
         if (sugs && sugs->len > 0) {
             for (guint i = 0; i < sugs->len && i < 5; i++) {
                 const gchar *s = (const gchar *)sugs->pdata[i];
                 if (s && *s) {
-                    NSString *ns = [self utf8String:s];
-                    if (ns && ![currentCandidates containsObject:ns]) {
-                        [currentCandidates addObject:ns];
+                    gchar *lbl = NULL, *rpath = NULL;
+                    if (gtv_gif_parse_candidate(s, &lbl, &rpath)) {
+                        gchar *disp = g_strdup_printf("%s [GIF]", lbl);
+                        NSString *ns = [self utf8String:disp];
+                        NSString *nsPath = rpath ? [self utf8String:rpath] : nil;
+                        if (ns && nsPath && ![currentCandidates containsObject:ns]) {
+                            [currentCandidates addObject:ns];
+                            [gifPathsByLabel setObject:nsPath forKey:ns];
+                        }
+                        g_free(disp);
+                        g_free(lbl);
+                        g_free(rpath);
+                    } else {
+                        NSString *ns = [self utf8String:s];
+                        if (ns && ![currentCandidates containsObject:ns]) {
+                            [currentCandidates addObject:ns];
+                        }
                     }
                 }
             }
@@ -313,6 +350,29 @@ extern void GoTVCheckForUpdates(BOOL manual);
 - (void)acceptCandidate:(NSString *)cand client:(id)sender {
     if (!cand || [cand length] == 0) return;
     if (!sender) sender = [self client];
+
+    NSString *gifPath = [gifPathsByLabel objectForKey:cand];
+    if (gifPath && [gifPath length] > 0) {
+        NSURL *fileURL = [NSURL fileURLWithPath:gifPath];
+        NSData *gifData = [NSData dataWithContentsOfFile:gifPath];
+        NSPasteboard *pb = [NSPasteboard generalPasteboard];
+        [pb clearContents];
+        if (fileURL) {
+            [pb writeObjects:[NSArray arrayWithObject:fileURL]];
+        }
+        if (gifData && [gifData length] > 0) {
+            [pb setData:gifData forType:@"com.compuserve.gif"];
+        }
+        [self clearComposition:sender];
+        gtv_engine_reset(engine);
+        composing = NO;
+        if (candidates && [candidates isVisible]) {
+            [candidates hide];
+        }
+        [currentCandidates removeAllObjects];
+        [gifPathsByLabel removeAllObjects];
+        return;
+    }
 
     [sender insertText:cand replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
 

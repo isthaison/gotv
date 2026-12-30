@@ -52,8 +52,8 @@ class GoTVState;
 
 class GoTVCandidateWord final : public CandidateWord {
 public:
-    GoTVCandidateWord(GoTVState *state, std::string word)
-        : CandidateWord(Text(word)), state_(state), word_(std::move(word)) {}
+    GoTVCandidateWord(GoTVState *state, std::string word, std::string display)
+        : CandidateWord(Text(std::move(display))), state_(state), word_(std::move(word)) {}
 
     void select(InputContext *inputContext) const override;
 
@@ -333,6 +333,58 @@ void GoTVState::hideSuggestions() {
     }
 }
 
+std::string formatCandidateDisplay(const std::string &raw) {
+    gchar *lbl = nullptr;
+    if (gtv_gif_parse_candidate(raw.c_str(), &lbl, nullptr)) {
+        std::string disp = std::string(lbl) + " [GIF]";
+        g_free(lbl);
+        return disp;
+    }
+    return raw;
+}
+
+void copyGifToClipboardLinux(const char *path) {
+    if (!path || !*path || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) {
+        return;
+    }
+    gboolean copied = FALSE;
+    const gchar *wayland = g_getenv("WAYLAND_DISPLAY");
+    if (wayland && *wayland) {
+        gchar *wl = g_find_program_in_path("wl-copy");
+        if (wl) {
+            gchar *q = g_shell_quote(path);
+            gchar *sh = g_strdup_printf("%s --type image/gif < %s", wl, q);
+            gchar *argv[] = { const_cast<gchar *>("/bin/sh"), const_cast<gchar *>("-c"), sh, nullptr };
+            copied = g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
+            g_free(sh);
+            g_free(q);
+            g_free(wl);
+        }
+    }
+    if (!copied) {
+        gchar *xc = g_find_program_in_path("xclip");
+        if (xc) {
+            gchar *argv[] = { xc, const_cast<gchar *>("-selection"), const_cast<gchar *>("clipboard"),
+                              const_cast<gchar *>("-t"), const_cast<gchar *>("image/gif"),
+                              const_cast<gchar *>("-i"), const_cast<gchar *>(path), nullptr };
+            copied = g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
+            g_free(xc);
+        }
+    }
+    if (copied) {
+        gchar *ns = g_find_program_in_path("notify-send");
+        if (ns) {
+            gchar *argv[] = { ns, const_cast<gchar *>("-t"), const_cast<gchar *>("2000"),
+                              const_cast<gchar *>("GoTV — GIF"),
+                              const_cast<gchar *>(gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                                           "GIF copied. Press Ctrl+V to paste.")),
+                              nullptr };
+            g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
+            g_free(ns);
+        }
+    }
+}
+
 void GoTVState::showSuggestions(const std::vector<std::string> &items) {
     candidates_.clear();
     candidateCursor_ = 0;
@@ -348,7 +400,7 @@ void GoTVState::showSuggestions(const std::vector<std::string> &items) {
     list->setSelectionKey({});
     for (size_t i = 0; i < items.size() && i < static_cast<size_t>(kMaxCandidates); ++i) {
         candidates_.push_back(items[i]);
-        list->append(std::make_unique<GoTVCandidateWord>(this, items[i]));
+        list->append(std::make_unique<GoTVCandidateWord>(this, items[i], formatCandidateDisplay(items[i])));
     }
     list->setCursorIndex(0);
     inputContext_->inputPanel().setCandidateList(std::move(list));
@@ -377,6 +429,13 @@ void GoTVState::acceptCurrentCandidate() {
 }
 
 void GoTVState::acceptCandidate(const std::string &word) {
+    gchar *gifPath = nullptr;
+    if (gtv_gif_parse_candidate(word.c_str(), nullptr, &gifPath)) {
+        copyGifToClipboardLinux(gifPath);
+        g_free(gifPath);
+        clear();
+        return;
+    }
     appendContext(word.c_str());
     inputContext_->commitString(word);
     clear();
@@ -420,7 +479,22 @@ void GoTVState::scheduleSuggestions(const std::string &text) {
         return;
     }
     if (isEmojiPrefix(text) && g_utf8_strlen(text.c_str(), -1) >= 2) {
-        GPtrArray *sugs = get_emoji_suggestions(text.c_str());
+        GPtrArray *sugs = nullptr;
+        if (text.size() >= 2 && text[0] == ':' && text[1] == ':') {
+            sugs = get_gif_suggestions(text.c_str());
+        } else {
+            sugs = get_emoji_suggestions(text.c_str());
+            if (text[0] == ':' && (!sugs || sugs->len < static_cast<guint>(kMaxCandidates))) {
+                GPtrArray *gifs = get_gif_suggestions(text.c_str());
+                if (gifs) {
+                    if (!sugs) sugs = g_ptr_array_new_with_free_func(g_free);
+                    for (guint i = 0; i < gifs->len && sugs->len < static_cast<guint>(kMaxCandidates); ++i) {
+                        g_ptr_array_add(sugs, g_strdup(static_cast<const char *>(g_ptr_array_index(gifs, i))));
+                    }
+                    g_ptr_array_unref(gifs);
+                }
+            }
+        }
         std::vector<std::string> items;
         if (sugs) {
             items.reserve(sugs->len);
@@ -430,7 +504,7 @@ void GoTVState::scheduleSuggestions(const std::string &text) {
                     items.emplace_back(word);
                 }
             }
-            g_ptr_array_free(sugs, TRUE);
+            g_ptr_array_unref(sugs);
         }
         showSuggestions(items);
         return;

@@ -585,10 +585,10 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         draw_button(g, mem, pal, mac_btn, tr("Cấu hình", "Configure"), HIT_BTN_MACRO_CFG, FALSE, TRUE, f_btn, dpi);
         cy += card_h + gap;
 
-        /* Card 4: Bảng emoji & Ký tự */
+        /* Card 4: Bảng emoji, GIF & Ký tự */
         RECT c4 = gtv_ui_draw_card_frame(g, mem, pal, cx, cy, cwid, card_h,
-                                  tr("Bảng emoji & Ký tự", "Emoji & Symbols"),
-                                  tr("Quản lý bảng emoji và ký tự đặc biệt", "Manage emoji and symbol shortcuts"), f_card, f_sub, dpi);
+                                  tr("Bảng Emoji, GIF & Ký tự", "Emoji, GIF & Symbols"),
+                                  tr("Quản lý bảng emoji, ảnh GIF (Dev) và ký tự đặc biệt", "Manage emoji, GIF (Dev) and symbol shortcuts"), f_card, f_sub, dpi);
         RECT emo_btn = { c4.right - sc(16, dpi) - mw, c4.top + (card_h - bh) / 2, c4.right - sc(16, dpi), c4.top + (card_h + bh) / 2 };
         draw_button(g, mem, pal, emo_btn, tr("Mở bảng...", "Open..."), HIT_BTN_EMOJI_CFG, FALSE, TRUE, f_btn, dpi);
         cy += card_h + gap;
@@ -942,8 +942,8 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         cy += card_h + gap;
 
         RECT c4 = gtv_ui_draw_card_frame(g, mem, pal, cx, cy, cwid, card_h,
-                                  tr("Bảng gõ tắt (Macro) & Emoji", "Macro & Emoji Tables"),
-                                  tr("Thêm, sửa hoặc xóa từ viết tắt", "Edit shortcut expansions"), f_card, f_sub, dpi);
+                                  tr("Bảng gõ tắt (Macro), Emoji & GIF", "Macro, Emoji & GIF Tables"),
+                                  tr("Thêm, sửa hoặc xóa từ viết tắt, emoji & ảnh GIF", "Edit shortcuts, emoji & GIFs"), f_card, f_sub, dpi);
         RECT da_btn = { c4.right - sc(16, dpi) - bw, c4.top + (card_h - bh) / 2, c4.right - sc(16, dpi), c4.top + (card_h + bh) / 2 };
         draw_button(g, mem, pal, da_btn, tr("Dữ liệu...", "Data..."), HIT_BTN_MACRO_CFG, FALSE, TRUE, f_btn, dpi);
 

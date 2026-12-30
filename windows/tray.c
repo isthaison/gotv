@@ -157,7 +157,7 @@ void gtv_tray_show_menu(HWND hwnd) {
     gtv_win_menu_add_utf8(hmenu, NULL, MF_SEPARATOR, 0);
 
     gtv_win_menu_add_utf8(hmenu, gtv_i18n("Cài đặt GoTV...", "GoTV Settings..."), 0, ID_TRAY_SETTINGS);
-    gtv_win_menu_add_utf8(hmenu, gtv_i18n("Gõ tắt & Emoji...", "Macros & Emoji..."), 0, ID_TRAY_DATA);
+    gtv_win_menu_add_utf8(hmenu, gtv_i18n("Gõ tắt, Emoji & GIF...", "Macros, Emoji & GIF..."), 0, ID_TRAY_DATA);
 #ifndef GTV_STORE_BUILD
     gtv_win_menu_add_utf8(hmenu, gtv_i18n("Kiểm tra cập nhật...", "Check for updates..."), 0, ID_TRAY_UPDATE);
 #endif

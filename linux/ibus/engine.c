@@ -169,6 +169,51 @@ static void hide_suggest(IBusGoTVEngine *e, IBusEngine *engine){
     ibus_engine_hide_lookup_table(engine);
 }
 
+static gchar *format_candidate_display(const gchar *cand){
+    gchar *lbl = NULL;
+    if(gtv_gif_parse_candidate(cand, &lbl, NULL)){
+        gchar *disp = g_strdup_printf("%s [GIF]", lbl);
+        g_free(lbl);
+        return disp;
+    }
+    return g_strdup(cand ? cand : "");
+}
+
+static void copy_gif_to_clipboard_linux(const gchar *path){
+    if(!path || !*path || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) return;
+    gboolean copied = FALSE;
+    const gchar *wayland = g_getenv("WAYLAND_DISPLAY");
+    if(wayland && *wayland){
+        gchar *wl = g_find_program_in_path("wl-copy");
+        if(wl){
+            gchar *q = g_shell_quote(path);
+            gchar *sh = g_strdup_printf("%s --type image/gif < %s", wl, q);
+            gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
+            copied = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+            g_free(sh); g_free(q); g_free(wl);
+        }
+    }
+    if(!copied){
+        gchar *xc = g_find_program_in_path("xclip");
+        if(xc){
+            gchar *argv[] = { xc, (gchar*)"-selection", (gchar*)"clipboard",
+                              (gchar*)"-t", (gchar*)"image/gif", (gchar*)"-i", (gchar*)path, NULL };
+            copied = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+            g_free(xc);
+        }
+    }
+    if(copied){
+        gchar *ns = g_find_program_in_path("notify-send");
+        if(ns){
+            gchar *argv[] = { ns, (gchar*)"-t", (gchar*)"2000", (gchar*)"GoTV — GIF",
+                              (gchar*)gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                               "GIF copied. Press Ctrl+V to paste."), NULL };
+            g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+            g_free(ns);
+        }
+    }
+}
+
 static void show_candidates(IBusGoTVEngine *e, IBusEngine *engine, GPtrArray *sugs){
     e->candidates_from_dict=FALSE;
     if(e->candidates){
@@ -189,7 +234,9 @@ static void show_candidates(IBusGoTVEngine *e, IBusEngine *engine, GPtrArray *su
     g_object_ref_sink(table); /* update_lookup_table consumes floating references. */
     for(guint i=0;i<sugs->len;i++){
         e->candidates[i]=g_strdup((char*)sugs->pdata[i]);
-        ibus_lookup_table_append_candidate(table, ibus_text_new_from_string(e->candidates[i]));
+        gchar *disp = format_candidate_display(e->candidates[i]);
+        ibus_lookup_table_append_candidate(table, ibus_text_new_from_string(disp));
+        g_free(disp);
     }
     ibus_engine_update_lookup_table(engine, table, TRUE);
     g_object_unref(table);
@@ -259,9 +306,23 @@ static void push_preedit(IBusGoTVEngine *e, IBusEngine *engine, guint cursor, gb
     }
 
     if(is_emoji && plen >= 2){
-        GPtrArray *sugs = get_emoji_suggestions(e->preedit->str);
+        GPtrArray *sugs = NULL;
+        if(e->preedit->str[0]==':' && e->preedit->str[1]==':'){
+            sugs = get_gif_suggestions(e->preedit->str);
+        } else {
+            sugs = get_emoji_suggestions(e->preedit->str);
+            if(e->preedit->str[0]==':' && (!sugs || sugs->len < 5)){
+                GPtrArray *gifs = get_gif_suggestions(e->preedit->str);
+                if(gifs){
+                    if(!sugs) sugs = g_ptr_array_new_with_free_func(g_free);
+                    for(guint i=0; i<gifs->len && sugs->len < 5; i++)
+                        g_ptr_array_add(sugs, g_strdup((const gchar*)gifs->pdata[i]));
+                    g_ptr_array_unref(gifs);
+                }
+            }
+        }
         show_candidates(e, engine, sugs);
-        if(sugs) g_ptr_array_free(sugs, TRUE);
+        if(sugs) g_ptr_array_unref(sugs);
         return;
     }
 
@@ -388,6 +449,15 @@ static gboolean ibus_gotv_engine_process_key_event(IBusEngine *engine, guint key
             }
         }
         if(e->n_candidates>0 && e->candidates){
+            gchar *gif_path = NULL;
+            if(gtv_gif_parse_candidate(e->candidates[e->cand_cursor], NULL, &gif_path)){
+                copy_gif_to_clipboard_linux(gif_path);
+                g_free(gif_path);
+                ibus_gotv_engine_reset(e);
+                ibus_engine_update_preedit_text(engine, ibus_text_new_from_string(""), 0, FALSE);
+                hide_suggest(e, engine);
+                return TRUE;
+            }
             learn_candidate(e,e->candidates[e->cand_cursor]);
             g_string_assign(e->preedit, e->candidates[e->cand_cursor]);
             push_preedit(e, engine, e->preedit->len, TRUE);
@@ -415,8 +485,11 @@ static gboolean ibus_gotv_engine_process_key_event(IBusEngine *engine, guint key
             else e->cand_cursor=(e->cand_cursor+e->n_candidates-1)%e->n_candidates;
             IBusLookupTable *table=ibus_lookup_table_new(5, (guint)e->cand_cursor, TRUE, FALSE);
             g_object_ref_sink(table);
-            for(int i=0;i<e->n_candidates;i++)
-                ibus_lookup_table_append_candidate(table, ibus_text_new_from_string(e->candidates[i]));
+            for(int i=0;i<e->n_candidates;i++){
+                gchar *disp = format_candidate_display(e->candidates[i]);
+                ibus_lookup_table_append_candidate(table, ibus_text_new_from_string(disp));
+                g_free(disp);
+            }
             ibus_engine_update_lookup_table(engine, table, TRUE);
             g_object_unref(table);
             return TRUE;
@@ -761,6 +834,15 @@ static void ibus_gotv_engine_candidate_clicked(IBusEngine *engine, guint index, 
     (void)button; (void)state;
     IBusGoTVEngine *e=(IBusGoTVEngine*)engine;
     if(index < (guint)e->n_candidates && e->candidates){
+        gchar *gif_path = NULL;
+        if(gtv_gif_parse_candidate(e->candidates[index], NULL, &gif_path)){
+            copy_gif_to_clipboard_linux(gif_path);
+            g_free(gif_path);
+            ibus_gotv_engine_reset(e);
+            ibus_engine_update_preedit_text(engine, ibus_text_new_from_string(""), 0, FALSE);
+            hide_suggest(e, engine);
+            return;
+        }
         learn_candidate(e,e->candidates[index]);
         g_string_assign(e->preedit, e->candidates[index]);
         gchar *word=expand_emoji(e->preedit->str);
