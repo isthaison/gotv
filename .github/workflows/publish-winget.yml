@@ -22,23 +22,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xác định phiên bản
+      - name: Xác định phiên bản & metadata từ project.conf
         shell: pwsh
         run: |
+          $conf = @{}
+          Get-Content project.conf | ForEach-Object {
+            if ($_ -match '^([A-Z0-9_]+)=(.*)$') { $conf[$matches[1]] = $matches[2].Trim() }
+          }
           $ver = "${{ inputs.version }}".Trim()
           if ([string]::IsNullOrWhiteSpace($ver)) {
-            $ver = (Get-Content VERSION -Raw).Trim()
+            $ver = if ($conf['VERSION']) { $conf['VERSION'] } else { (Get-Content VERSION -Raw).Trim() }
           }
           if ($ver -notmatch '^\d+\.\d+\.\d+$') {
             throw "Phiên bản không hợp lệ: '$ver'"
           }
+          $pkgId = if ($conf['PACKAGE_ID']) { $conf['PACKAGE_ID'] } else { 'isthaison.GoTV' }
+          $repo  = if ($conf['REPO']) { $conf['REPO'] } else { 'isthaison/gotv' }
+          $pkgPath = $pkgId -replace '\.', '/'
           "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WINGET_PKG_ID=$pkgId" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WINGET_PKG_PATH=$pkgPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GITHUB_REPO_SLUG=$repo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Tạo manifest nếu chưa có
         shell: pwsh
         run: |
           $ver = $env:APP_VERSION
-          $dir = "packaging/winget/isthaison/GoTV/$ver"
+          $dir = "packaging/winget/$($env:WINGET_PKG_PATH)/$ver"
           if (Test-Path $dir) {
             Write-Host "Dùng manifest có sẵn: $dir"
             exit 0
@@ -46,7 +56,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           Copy-Item "packaging/winget/template/*" $dir -Force
           $exe = "gotv-$ver-x64-setup.exe"
-          $url = "https://github.com/isthaison/gotv/releases/download/v$ver/$exe"
+          $url = "https://github.com/$($env:GITHUB_REPO_SLUG)/releases/download/v$ver/$exe"
           Write-Host "Tải $url"
           Invoke-WebRequest -Uri $url -OutFile $exe
           $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
@@ -63,10 +73,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $q = [uri]::EscapeDataString('repo:microsoft/winget-pkgs isthaison.GoTV in:title type:pr state:open')
+          $pkgId = $env:WINGET_PKG_ID
+          $q = [uri]::EscapeDataString("repo:microsoft/winget-pkgs $pkgId in:title type:pr state:open")
           $resp = gh api "search/issues?q=$q" | ConvertFrom-Json
           if ($resp.total_count -gt 0) {
-            Write-Warning "Đã có PR WinGet đang mở cho isthaison.GoTV — bỏ qua submit để tránh trùng."
+            Write-Warning "Đã có PR WinGet đang mở cho $pkgId — bỏ qua submit để tránh trùng."
             "WINGET_SKIP=1" | Out-File -FilePath $env:GITHUB_ENV -Append
           }
 
@@ -74,7 +85,7 @@ jobs:
         if: env.WINGET_SKIP != '1'
         shell: pwsh
         run: |
-          $dir = "packaging/winget/isthaison/GoTV/$env:APP_VERSION"
+          $dir = "packaging/winget/$($env:WINGET_PKG_PATH)/$env:APP_VERSION"
           Write-Host "Downloading latest wingetcreate..."
           Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "wingetcreate.exe"
           .\wingetcreate.exe validate $dir

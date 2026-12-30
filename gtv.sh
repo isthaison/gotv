@@ -1049,15 +1049,19 @@ cmd_sync_meta() {
         mv windows/installer.iss.new windows/installer.iss
     fi
 
-    for yf in packaging/winget/template/isthaison.GoTV.locale.*.yaml packaging/winget/template/isthaison.GoTV.yaml packaging/winget/template/isthaison.GoTV.installer.yaml; do
+    for yf in packaging/winget/template/*.yaml; do
         [[ -f "$yf" ]] || continue
         sed -i "s|^PackageIdentifier: .*|PackageIdentifier: ${e_pkg}|" "$yf"
         sed -i "s|^Publisher: .*|Publisher: ${e_pub}|" "$yf"
         sed -i "s|^PublisherUrl: .*|PublisherUrl: ${e_url}|" "$yf"
         sed -i "s|^PublisherSupportUrl: .*|PublisherSupportUrl: ${e_url}/issues|" "$yf"
         sed -i "s|^Author: .*|Author: ${e_auth}|" "$yf"
+        sed -i "s|^License: .*|License: ${e_lic}|" "$yf"
+        sed -i "s|^LicenseUrl: .*|LicenseUrl: ${e_url}/blob/main/LICENSE|" "$yf"
         sed -i "s|^Copyright: .*|Copyright: Copyright (c) ${e_auth}|" "$yf"
         sed -i "s|^CopyrightUrl: .*|CopyrightUrl: ${e_url}/blob/main/LICENSE|" "$yf"
+        sed -i "s|^ReleaseNotesUrl: .*|ReleaseNotesUrl: ${e_url}/releases/tag/v__VERSION__|" "$yf"
+        sed -i "s|^  InstallerUrl: .*|  InstallerUrl: ${e_url}/releases/download/v__VERSION__/gotv-__VERSION__-x64-setup.exe|" "$yf"
     done
 
     # ── Linux ────────────────────────────────────────────────────────────────
