@@ -161,13 +161,13 @@ int main(int argc, char *argv[]) {
     NSArray *running = [NSRunningApplication runningApplicationsWithBundleIdentifier:bid];
     if ([running count] > 1) {
         [[NSDistributedNotificationCenter defaultCenter]
-            postNotificationName:@"vn.gotv.ShowSettings" object:nil];
+            postNotificationName:@"io.github.isthaison.gotv.ShowSettings" object:nil];
         return 0;
     }
     [[NSDistributedNotificationCenter defaultCenter]
         addObserver:[GtvUpdater sharedUpdater]
            selector:@selector(showSettingsNotification:)
-               name:@"vn.gotv.ShowSettings"
+               name:@"io.github.isthaison.gotv.ShowSettings"
              object:nil];
 
     IMKServer *server = [[IMKServer alloc]

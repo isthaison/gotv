@@ -985,10 +985,10 @@ cmd_sync_meta() {
     pkg_id="$(conf_get PACKAGE_ID 'isthaison.GoTV')"
     appstream_id="$(conf_get APPSTREAM_ID 'io.github.isthaison.gotv')"
     dev_id="$(conf_get DEVELOPER_ID 'io.github.isthaison')"
-    win_asm_id="$(conf_get WIN_ASSEMBLY_ID "$pkg_id")"
+    win_asm_id="$(conf_get WIN_ASSEMBLY_ID "$appstream_id")"
     win_inno_id="$(conf_get WIN_INNO_APP_ID '{{2dd52301-591f-470a-a8ca-06381a0169d8}}')"
     ibus_id="$(conf_get LINUX_IBUS_ID 'org.freedesktop.IBus.GoTV')"
-    mac_id="$(conf_get MACOS_BUNDLE_ID 'vn.gotv.inputmethod.GoTV')"
+    mac_id="$(conf_get MACOS_BUNDLE_ID "$appstream_id")"
     [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "sync-meta: invalid VERSION='$ver' in $PROJECT_CONF" >&2; exit 1; }
     csv="$(echo "$ver" | tr . ,),0"
 

@@ -86,7 +86,7 @@ jobs:
           pkgbuild --analyze --root build/macos/pkg_root build/macos/components.plist
           plutil -replace 0.BundleIsRelocatable -bool NO build/macos/components.plist
           MACOS_PKG_ID="$(sed -n 's/^MACOS_BUNDLE_ID=//p' project.conf | head -n 1 | tr -d '\r')"
-          [ -n "$MACOS_PKG_ID" ] || MACOS_PKG_ID="vn.gotv.inputmethod.GoTV"
+          [ -n "$MACOS_PKG_ID" ] || MACOS_PKG_ID="io.github.isthaison.gotv"
           pkgbuild --root build/macos/pkg_root \
                    --component-plist build/macos/components.plist \
                    --identifier "${MACOS_PKG_ID}" \

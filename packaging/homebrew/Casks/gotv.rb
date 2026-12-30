@@ -15,6 +15,7 @@ cask "gotv" do
   pkg "gotv-#{version}-macos.pkg"
 
   uninstall pkgutil: [
+    "io.github.isthaison.gotv",
     "vn.gotv.inputmethod.GoTV",
     "org.freedesktop.IBus.GoTV",
   ]

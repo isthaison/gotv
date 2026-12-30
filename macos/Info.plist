@@ -9,7 +9,7 @@
 	<key>CFBundleExecutable</key>
 	<string>GoTV</string>
 	<key>CFBundleIdentifier</key>
-	<string>vn.gotv.inputmethod.GoTV</string>
+	<string>io.github.isthaison.gotv</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
@@ -33,7 +33,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Thai Son (isthaison) (MIT)</string>
 	<key>TISInputSourceID</key>
-	<string>vn.gotv.inputmethod.GoTV</string>
+	<string>io.github.isthaison.gotv</string>
 	<key>TISIntendedLanguage</key>
 	<string>vi</string>
 	<key>tsInputMethodCharacterRepertoireKey</key>

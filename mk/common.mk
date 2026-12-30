@@ -14,10 +14,11 @@ GTV_TRADEMARKS   := $(or $(call _get_conf,TRADEMARKS),GoTV / GoTiengViet)
 GTV_LICENSE      := $(or $(call _get_conf,LICENSE),MIT)
 GTV_HOMEPAGE     := $(or $(call _get_conf,HOMEPAGE),https://github.com/isthaison/gotv)
 GTV_REPO         := $(or $(call _get_conf,REPO),isthaison/gotv)
+GTV_APP_ID       := $(or $(call _get_conf,APP_ID),io.github.isthaison.gotv)
 GTV_PACKAGE_ID   := $(or $(call _get_conf,PACKAGE_ID),isthaison.GoTV)
-GTV_APPSTREAM_ID := $(or $(call _get_conf,APPSTREAM_ID),io.github.isthaison.gotv)
+GTV_APPSTREAM_ID := $(or $(call _get_conf,APPSTREAM_ID),$(GTV_APP_ID))
 GTV_LINUX_IBUS_ID := $(or $(call _get_conf,LINUX_IBUS_ID),org.freedesktop.IBus.GoTV)
-GTV_MACOS_BUNDLE_ID := $(or $(call _get_conf,MACOS_BUNDLE_ID),vn.gotv.inputmethod.GoTV)
+GTV_MACOS_BUNDLE_ID := $(or $(call _get_conf,MACOS_BUNDLE_ID),$(GTV_APP_ID))
 
 ENGINE_SRCS = engine/charset.c engine/compose.c engine/config.c \
               engine/dict.c engine/engine.c engine/i18n.c engine/learn.c engine/macro.c \
