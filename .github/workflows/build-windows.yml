@@ -195,6 +195,63 @@ jobs:
           Copy-Item -Path .\signed-store-output\*.exe -Destination .\ -Force
           Get-Item gotv-*-x64-store-setup.exe | Select-Object Name,Length
 
+      # ── Free Security & PE Metadata Guard (no API key required) ────
+      - name: PE Metadata & Windows Defender Check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:APP_VERSION
+          $setup = Get-Item "gotv-$ver-x64-setup.exe"
+          $sha = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+
+          $targets = @(
+            $setup.FullName,
+            (Join-Path $PWD "release-pkg\gtv_tsf.dll"),
+            (Join-Path $PWD "release-pkg\gtv_tsf32.dll"),
+            (Join-Path $PWD "release-pkg\ver\$ver\gotv.exe"),
+            (Join-Path $PWD "release-pkg\ver\$ver\gtv_engine.dll"),
+            (Join-Path $PWD "release-pkg\ver\$ver\gtv_engine32.dll")
+          )
+          foreach ($f in $targets) {
+            if (!(Test-Path -LiteralPath $f)) { throw "Missing expected binary: $f" }
+            $vi = (Get-Item -LiteralPath $f).VersionInfo
+            $name = Split-Path $f -Leaf
+            if ([string]::IsNullOrWhiteSpace($vi.CompanyName) -or
+                [string]::IsNullOrWhiteSpace($vi.ProductName) -or
+                [string]::IsNullOrWhiteSpace($vi.FileVersion) -or
+                [string]::IsNullOrWhiteSpace($vi.LegalCopyright)) {
+              throw "Incomplete PE VERSIONINFO on $name (Company='$($vi.CompanyName)', Product='$($vi.ProductName)', FileVer='$($vi.FileVersion)', Copyright='$($vi.LegalCopyright)')"
+            }
+            Write-Host "PE OK: $name | Company=$($vi.CompanyName) | Product=$($vi.ProductName) | Ver=$($vi.FileVersion)"
+          }
+
+          $defender = Get-ChildItem "C:\Program Files\Windows Defender\MpCmdRun.exe", "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue |
+            Sort-Object FullName | Select-Object -Last 1
+          $defStatus = "Not available on runner"
+          if ($defender) {
+            & $defender.FullName -Scan -ScanType 3 -File $setup.FullName -DisableRemediation
+            if ($LASTEXITCODE -eq 2) { throw "Windows Defender detected a threat in $($setup.Name)!" }
+            $defStatus = if ($LASTEXITCODE -eq 0) { "Clean (exit 0)" } else { "Completed (exit $LASTEXITCODE)" }
+            Write-Host "Windows Defender: $defStatus"
+          } else {
+            Write-Warning "MpCmdRun.exe not found; skipping Defender scan."
+          }
+
+          $sig = Get-AuthenticodeSignature -LiteralPath $setup.FullName
+          $signer = if ($sig -and $sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "Unsigned" }
+          $svi = $setup.VersionInfo
+          @"
+          ### Windows Installer Security & Metadata Summary (v$ver)
+          - **File:** ``$($setup.Name)`` ($($setup.Length) bytes)
+          - **SHA-256:** ``$sha``
+          - **CompanyName:** $($svi.CompanyName)
+          - **ProductName:** $($svi.ProductName)
+          - **FileVersion:** $($svi.FileVersion)
+          - **Signer:** ``$signer`` ($($sig.Status))
+          - **Windows Defender:** $defStatus
+          - **Symantec False Positive Submit:** https://symsubmit.symantec.com/
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
       # ── Artifact Uploads ───────────────────────────────────────────
       - name: Upload Store installer
         if: github.event_name != 'pull_request' && vars.STORE_SIGNING_ENABLED == 'true'
@@ -280,3 +337,40 @@ jobs:
           Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "wingetcreate.exe"
           .\wingetcreate.exe validate $dir
           .\wingetcreate.exe submit $dir --token $env:WINGET_TOKEN
+
+  # ── Free & Open-Source AV Scan (ClamAV GPL, no API key) ──────────
+  clamav-scan:
+    needs: build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gotv-windows-setup
+          path: scan-target
+
+      - name: Scan with ClamAV (open-source)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clamav clamav-freshclam >/dev/null
+          sudo freshclam --quiet || true
+          set +e
+          OUT="$(clamscan --no-summary --infected scan-target/gotv-*-x64-setup.exe 2>&1)"
+          RC=$?
+          set -e
+          echo "$OUT"
+          {
+            echo "### ClamAV Open-Source Scan"
+            echo "- Exit code: \`$RC\` (0 = clean, 1 = threat found)"
+            if [ -n "$OUT" ]; then
+              echo '```'
+              echo "$OUT"
+              echo '```'
+            else
+              echo "- Result: **Clean (no threats detected)**"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RC" -eq 1 ]; then
+            echo "::error::ClamAV detected a threat in Windows installer!"
+            exit 1
+          fi
