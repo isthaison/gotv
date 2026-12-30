@@ -161,6 +161,69 @@ static IBusGoTVEngine *gif_popup_engine = NULL;
 static gboolean gif_gtk_inited = FALSE;
 static gboolean gif_gtk_ok = FALSE;
 static gboolean gif_css_loaded = FALSE;
+static guint gif_anim_timer = 0;
+
+enum { GTV_GIF_THUMB_PX = 36 };
+
+typedef struct {
+    GdkPixbufAnimation     *anim;
+    GdkPixbufAnimationIter *iter;
+    GdkPixbuf              *static_pb;
+} GifThumb;
+
+static void gif_thumb_free(gpointer data){
+    GifThumb *t = data;
+    if(!t) return;
+    if(t->iter) g_object_unref(t->iter);
+    if(t->anim) g_object_unref(t->anim);
+    if(t->static_pb) g_object_unref(t->static_pb);
+    g_free(t);
+}
+
+static gboolean on_gif_thumb_draw(GtkWidget *w, cairo_t *cr, gpointer user_data){
+    GifThumb *t = user_data;
+    if(!t) return FALSE;
+    GdkPixbuf *src = NULL;
+    G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+    if(t->iter){
+        gdk_pixbuf_animation_iter_advance(t->iter, NULL);
+        src = gdk_pixbuf_animation_iter_get_pixbuf(t->iter);
+    } else {
+        src = t->static_pb;
+    }
+    G_GNUC_END_IGNORE_DEPRECATIONS
+    if(!src) return FALSE;
+    int sw = gdk_pixbuf_get_width(src);
+    int sh = gdk_pixbuf_get_height(src);
+    if(sw <= 0 || sh <= 0) return FALSE;
+    int dw = gtk_widget_get_allocated_width(w);
+    int dh = gtk_widget_get_allocated_height(w);
+    if(dw <= 0) dw = GTV_GIF_THUMB_PX;
+    if(dh <= 0) dh = GTV_GIF_THUMB_PX;
+    double scale = (double)dw / (double)sw;
+    double sy = (double)dh / (double)sh;
+    if(sy < scale) scale = sy;
+    double ox = (dw - sw * scale) * 0.5;
+    double oy = (dh - sh * scale) * 0.5;
+    cairo_save(cr);
+    cairo_translate(cr, ox, oy);
+    cairo_scale(cr, scale, scale);
+    gdk_cairo_set_source_pixbuf(cr, src, 0, 0);
+    cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BILINEAR);
+    cairo_paint(cr);
+    cairo_restore(cr);
+    return FALSE;
+}
+
+static gboolean on_gif_anim_tick(gpointer user_data){
+    (void)user_data;
+    if(!gif_popup_win || !gtk_widget_get_visible(gif_popup_win)){
+        gif_anim_timer = 0;
+        return G_SOURCE_REMOVE;
+    }
+    gtk_widget_queue_draw(gif_popup_win);
+    return G_SOURCE_CONTINUE;
+}
 
 static gboolean gif_ensure_gtk(void){
     if(!gif_gtk_inited){
@@ -200,6 +263,10 @@ static gboolean gif_ensure_gtk(void){
 
 static void gif_preview_hide(void){
     gif_popup_engine = NULL;
+    if(gif_anim_timer){
+        g_source_remove(gif_anim_timer);
+        gif_anim_timer = 0;
+    }
     if(gif_popup_win){
         gtk_widget_hide(gif_popup_win);
     }
@@ -293,6 +360,7 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
     g_list_free(children);
 
     gif_popup_engine = e;
+    gboolean any_anim = FALSE;
     for(int i = 0; i < e->n_candidates; i++){
         GtkWidget *eb = gtk_event_box_new();
         GtkWidget *card = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -304,24 +372,24 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
 
         gchar *lbl = NULL, *path = NULL;
         if(gtv_gif_parse_candidate(e->candidates[i], &lbl, &path)){
-            GtkWidget *img = gtk_image_new();
-            gtk_widget_set_size_request(img, 40, 40);
+            GtkWidget *da = gtk_drawing_area_new();
+            gtk_widget_set_size_request(da, GTV_GIF_THUMB_PX, GTV_GIF_THUMB_PX);
+            GifThumb *t = g_new0(GifThumb, 1);
             if(path && g_file_test(path, G_FILE_TEST_IS_REGULAR)){
                 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-                GdkPixbufAnimation *anim = gdk_pixbuf_animation_new_from_file(path, NULL);
-                if(anim){
-                    gtk_image_set_from_animation(GTK_IMAGE(img), anim);
-                    g_object_unref(anim);
+                t->anim = gdk_pixbuf_animation_new_from_file(path, NULL);
+                if(t->anim && !gdk_pixbuf_animation_is_static_image(t->anim)){
+                    t->iter = gdk_pixbuf_animation_get_iter(t->anim, NULL);
+                    any_anim = TRUE;
                 } else {
-                    GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, 40, 40, TRUE, NULL);
-                    if(pb){
-                        gtk_image_set_from_pixbuf(GTK_IMAGE(img), pb);
-                        g_object_unref(pb);
-                    }
+                    t->static_pb = gdk_pixbuf_new_from_file_at_scale(
+                        path, GTV_GIF_THUMB_PX, GTV_GIF_THUMB_PX, TRUE, NULL);
                 }
                 G_GNUC_END_IGNORE_DEPRECATIONS
             }
-            gtk_box_pack_start(GTK_BOX(card), img, FALSE, FALSE, 0);
+            g_object_set_data_full(G_OBJECT(da), "gtv-thumb", t, gif_thumb_free);
+            g_signal_connect(da, "draw", G_CALLBACK(on_gif_thumb_draw), t);
+            gtk_box_pack_start(GTK_BOX(card), da, FALSE, FALSE, 0);
 
             GtkWidget *label = gtk_label_new(lbl ? lbl : "");
             gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
@@ -345,6 +413,12 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
 
     gtk_widget_show_all(gif_popup_win);
     gif_preview_position(e);
+    if(any_anim && !gif_anim_timer){
+        gif_anim_timer = g_timeout_add(80, on_gif_anim_tick, NULL);
+    } else if(!any_anim && gif_anim_timer){
+        g_source_remove(gif_anim_timer);
+        gif_anim_timer = 0;
+    }
     debug_log("[suggest_popup] shown n=%d cursor=(%d,%d) has_cursor=%d\n",
               e->n_candidates, e->cursor_x, e->cursor_y, e->has_cursor);
     return TRUE;
