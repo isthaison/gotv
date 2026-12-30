@@ -451,11 +451,83 @@ static gchar *format_candidate_display(const gchar *cand){
     return g_strdup(cand ? cand : "");
 }
 
+typedef struct {
+    gchar *path;
+    gchar *uri;
+    gchar *bytes;
+    gsize  len;
+} GifClipData;
+
+static void gif_clip_free(GifClipData *d){
+    if(!d) return;
+    g_free(d->path);
+    g_free(d->uri);
+    g_free(d->bytes);
+    g_free(d);
+}
+
+static void gif_clip_get_cb(GtkClipboard *cb, GtkSelectionData *sel, guint info, gpointer user_data){
+    (void)cb;
+    GifClipData *d = user_data;
+    if(!d) return;
+    if(info == 1 && d->bytes && d->len > 0){
+        GdkAtom atom = gdk_atom_intern_static_string("image/gif");
+        gtk_selection_data_set(sel, atom, 8, (const guchar*)d->bytes, (gint)d->len);
+    } else if(info == 2 && d->uri){
+        gchar *list = g_strdup_printf("%s\r\n", d->uri);
+        GdkAtom atom = gdk_atom_intern_static_string("text/uri-list");
+        gtk_selection_data_set(sel, atom, 8, (const guchar*)list, (gint)strlen(list));
+        g_free(list);
+    } else if(info == 3 && d->uri){
+        gchar *payload = g_strdup_printf("copy\n%s", d->uri);
+        GdkAtom atom = gdk_atom_intern_static_string("x-special/gnome-copied-files");
+        gtk_selection_data_set(sel, atom, 8, (const guchar*)payload, (gint)strlen(payload));
+        g_free(payload);
+    }
+}
+
+static void gif_clip_clear_cb(GtkClipboard *cb, gpointer user_data){
+    (void)cb;
+    gif_clip_free((GifClipData*)user_data);
+}
+
 static void copy_gif_to_clipboard_linux(const gchar *path){
     if(!path || !*path || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) return;
     gboolean copied = FALSE;
     const gchar *wayland = g_getenv("WAYLAND_DISPLAY");
-    if(wayland && *wayland){
+
+    /* Preferred: native GtkClipboard advertising image/gif + text/uri-list +
+     * x-special/gnome-copied-files so browsers, Electron, GTK and chat apps all
+     * accept Ctrl+V immediately with no external xclip startup race. */
+    if(gif_ensure_gtk()){
+        gchar *bytes = NULL;
+        gsize len = 0;
+        if(g_file_get_contents(path, &bytes, &len, NULL) && len > 0){
+            GifClipData *d = g_new0(GifClipData, 1);
+            d->path = g_strdup(path);
+            d->uri = g_filename_to_uri(path, NULL, NULL);
+            d->bytes = bytes;
+            d->len = len;
+            static const GtkTargetEntry targets[] = {
+                { (gchar*)"image/gif",                    0, 1 },
+                { (gchar*)"text/uri-list",                0, 2 },
+                { (gchar*)"x-special/gnome-copied-files", 0, 3 },
+            };
+            GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+            if(gtk_clipboard_set_with_data(cb, targets, G_N_ELEMENTS(targets),
+                                           gif_clip_get_cb, gif_clip_clear_cb, d)){
+                gtk_clipboard_set_can_store(cb, targets, G_N_ELEMENTS(targets));
+                copied = TRUE;
+                debug_log("[gif_copy] gtk clipboard ok bytes=%zu path=%s\n", len, path);
+            } else {
+                gif_clip_free(d);
+            }
+        } else {
+            g_free(bytes);
+        }
+    }
+
+    if(!copied && wayland && *wayland){
         gchar *wl = g_find_program_in_path("wl-copy");
         if(wl){
             gchar *q = g_shell_quote(path);
@@ -479,7 +551,7 @@ static void copy_gif_to_clipboard_linux(const gchar *path){
         if(wayland && *wayland){
             gchar *wt = g_find_program_in_path("wtype");
             if(wt){
-                gchar *sh = g_strdup_printf("sleep 0.06 && %s -M ctrl -k v -m ctrl", wt);
+                gchar *sh = g_strdup_printf("sleep 0.08 && %s -M ctrl -k v -m ctrl", wt);
                 gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
                 pasted = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
                 g_free(sh); g_free(wt);
@@ -488,7 +560,7 @@ static void copy_gif_to_clipboard_linux(const gchar *path){
         if(!pasted){
             gchar *xd = g_find_program_in_path("xdotool");
             if(xd){
-                gchar *sh = g_strdup_printf("sleep 0.06 && %s key --clearmodifiers ctrl+v", xd);
+                gchar *sh = g_strdup_printf("sleep 0.08 && %s key --clearmodifiers ctrl+v", xd);
                 gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
                 pasted = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
                 g_free(sh); g_free(xd);
