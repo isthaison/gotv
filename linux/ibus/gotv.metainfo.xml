@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.47" date="2026-12-30">
+      <description>
+        <p>Windows: nhung day du PE VERSIONINFO va thong tin nha phat hanh cho toan bo EXE/DLL (gotv.exe, gtv_engine.dll, gtv_tsf.dll, setup.exe); chuyen bo tu cap nhat sang goi ZIP da ky so trong thu muc ung dung + Zone.Identifier de tranh bi Symantec WS.Reputation.1 chan.</p>
+      </description>
+    </release>
     <release version="0.9.46" date="2026-12-30">
       <description>
         <p>Windows: popup emoji màu chuẩn Direct2D va gợi ý dán ảnh GIF động (kèm gói 10 GIF Dev ::lgtm, ::shipit, ::bug...). Linux: bổ sung popup gợi ý Fcitx5 và sửa phím Esc trên IBus chỉ đóng popup gợi ý không truyền Esc lên ứng dụng.</p>
