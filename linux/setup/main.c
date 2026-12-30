@@ -342,7 +342,12 @@ static void tray_update_start(gboolean manual){
 }
 static void tray_on_activate_data(GtkMenuItem *item, gpointer data){
     (void)item; (void)data;
-    data_show(NULL);
+    gchar *self = g_file_read_link("/proc/self/exe", NULL);
+    if(self){
+        gchar *setup_argv[] = {self, (gchar*)"--tab=data", NULL};
+        g_spawn_async(NULL, setup_argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+        g_free(self);
+    }
 }
 static void tray_on_activate_update(GtkMenuItem *item, gpointer data){
     (void)item; (void)data;
@@ -443,6 +448,10 @@ static GtkWidget *lbl_preview;
 static GtkWidget *cb_suggest, *lbl_dict_ver, *lbl_dict_status, *btn_dict_update;
 static GtkWidget *cb_dict_packs[8];
 static GtkWidget *setup_stack;
+static GtkWidget *setup_sidebar;
+static GtkWidget *setup_data_row;
+static GtkWidget *setup_data_panel;
+static gboolean setup_start_on_data = FALSE;
 static GtkWidget *setup_scroll;
 static char *config_path;
 
@@ -871,9 +880,17 @@ static void on_app_dicts(GtkWidget *w, gpointer data) {
     g_ptr_array_unref(d.rules);
 }
 
+static void switch_to_data_tab(int sub_tab) {
+    if (setup_data_panel) data_panel_select_tab(setup_data_panel, sub_tab);
+    if (setup_sidebar && setup_data_row)
+        gtk_list_box_select_row(GTK_LIST_BOX(setup_sidebar), GTK_LIST_BOX_ROW(setup_data_row));
+    else if (setup_stack)
+        gtk_stack_set_visible_child_name(GTK_STACK(setup_stack), "data");
+}
+
 static void on_data(GtkWidget *w, gpointer data){
     (void)w;
-    data_show(GTK_WINDOW(data));
+    switch_to_data_tab(GPOINTER_TO_INT(data));
 }
 static void sync_mode_widgets(gboolean is_vni) {
     if (ui_syncing) return;
@@ -1199,16 +1216,20 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
     gtk_box_pack_start(GTK_BOX(sb_box), brand_box, FALSE, FALSE, 0);
 
     GtkWidget *sidebar = gtk_list_box_new();
+    setup_sidebar = sidebar;
     gtk_style_context_add_class(gtk_widget_get_style_context(sidebar), "gtv-nav-list");
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(sidebar), GTK_SELECTION_SINGLE);
     GtkWidget *r_gen = make_nav_row("preferences-system-symbolic", "⚙", gtv_i18n("Tổng quan", "General"), "general");
     GtkWidget *r_typ = make_nav_row("input-keyboard-symbolic", "⌨", gtv_i18n("Kiểu gõ", "Typing Modes"), "typing");
     GtkWidget *r_dic = make_nav_row("accessories-dictionary-symbolic", "≡", gtv_i18n("Từ điển", "Dictionaries"), "dicts");
+    GtkWidget *r_dat = make_nav_row("face-smile-symbolic", "✦", gtv_i18n("Macro, Emoji & GIF", "Macro, Emoji & GIF"), "data");
+    setup_data_row = r_dat;
     GtkWidget *r_sho = make_nav_row("preferences-desktop-keyboard-shortcuts-symbolic", "⌘", gtv_i18n("Phím tắt", "Shortcuts"), "shortcuts");
     GtkWidget *r_abt = make_nav_row("help-about-symbolic", "ⓘ", gtv_i18n("Thông tin", "About"), "about");
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_gen, -1);
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_typ, -1);
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_dic, -1);
+    gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_dat, -1);
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_sho, -1);
     gtk_list_box_insert(GTK_LIST_BOX(sidebar), r_abt, -1);
     gtk_box_pack_start(GTK_BOX(sb_box), sidebar, TRUE, TRUE, 0);
@@ -1265,13 +1286,13 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
 
     GtkWidget *btn_macro = gtk_button_new_with_label(gtv_i18n("Cấu hình", "Configure"));
     gtk_style_context_add_class(gtk_widget_get_style_context(btn_macro), "gtv-btn");
-    g_signal_connect(btn_macro, "clicked", G_CALLBACK(on_data), win);
+    g_signal_connect(btn_macro, "clicked", G_CALLBACK(on_data), GINT_TO_POINTER(GTV_DATA_TAB_MACRO));
     gtk_box_pack_start(GTK_BOX(pg_gen), make_card_box(gtv_i18n("Phím tắt macro", "Macro shortcuts"),
         gtv_i18n("Bấm Tab khi gõ để bung từ viết tắt", "Press Tab to expand shortcuts"), btn_macro), FALSE, FALSE, 0);
 
     GtkWidget *btn_emoji = gtk_button_new_with_label(gtv_i18n("Mở bảng...", "Open..."));
     gtk_style_context_add_class(gtk_widget_get_style_context(btn_emoji), "gtv-btn");
-    g_signal_connect(btn_emoji, "clicked", G_CALLBACK(on_data), win);
+    g_signal_connect(btn_emoji, "clicked", G_CALLBACK(on_data), GINT_TO_POINTER(GTV_DATA_TAB_EMOJI));
     gtk_box_pack_start(GTK_BOX(pg_gen), make_card_box(gtv_i18n("Bảng Emoji, GIF & Ký tự", "Emoji, GIF & Symbols"),
         gtv_i18n("Quản lý bảng emoji và ký tự đặc biệt", "Manage emoji and symbol tables"), btn_emoji), FALSE, FALSE, 0);
 
@@ -1381,12 +1402,18 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
     dict_ui_refresh();
     gtk_box_pack_start(GTK_BOX(pg_dic), box_dict, FALSE, FALSE, 0);
 
-    /* Page 4: Shortcuts */
+    /* Page 4: Macro, Emoji & GIF (embedded directly in Settings) */
+    GtkWidget *pg_dat = make_page_box(gtv_i18n("Macro, Emoji & GIF", "Macro, Emoji & GIF"));
+    gtk_stack_add_named(GTK_STACK(setup_stack), pg_dat, "data");
+    setup_data_panel = data_create_panel(GTK_WINDOW(win));
+    gtk_box_pack_start(GTK_BOX(pg_dat), setup_data_panel, TRUE, TRUE, 0);
+
+    /* Page 5: Shortcuts */
     GtkWidget *pg_sho = make_page_box(gtv_i18n("Phím tắt & Dữ liệu", "Shortcuts & Data"));
     gtk_stack_add_named(GTK_STACK(setup_stack), pg_sho, "shortcuts");
     GtkWidget *btn_data_s = gtk_button_new_with_label(gtv_i18n("Cấu hình", "Configure"));
     gtk_style_context_add_class(gtk_widget_get_style_context(btn_data_s), "gtv-btn");
-    g_signal_connect(btn_data_s, "clicked", G_CALLBACK(on_data), win);
+    g_signal_connect(btn_data_s, "clicked", G_CALLBACK(on_data), GINT_TO_POINTER(GTV_DATA_TAB_MACRO));
     gtk_box_pack_start(GTK_BOX(pg_sho), make_card_box(gtv_i18n("Bảng gõ tắt (Macro), Emoji & GIF", "Macro, Emoji & GIF Tables"),
         gtv_i18n("Bấm Tab khi gõ để bung từ viết tắt", "Press Tab to expand shortcuts"), btn_data_s), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(pg_sho), make_card_box(gtv_i18n("Xóa dấu nhanh", "Quick tone removal"),
@@ -1405,7 +1432,7 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
         "~/.config/gotv/config", btn_dir), FALSE, FALSE, 0);
 
     g_signal_connect(sidebar, "row-selected", G_CALLBACK(on_sidebar_row_selected), NULL);
-    gtk_list_box_select_row(GTK_LIST_BOX(sidebar), GTK_LIST_BOX_ROW(r_gen));
+    gtk_list_box_select_row(GTK_LIST_BOX(sidebar), GTK_LIST_BOX_ROW(setup_start_on_data ? r_dat : r_gen));
 
     /* Bottom action bar */
     GtkWidget *bbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
@@ -1520,6 +1547,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--tray")) tray = TRUE;
         else if (!strcmp(argv[i], "--cli")) cli = TRUE;
+        else if (!strcmp(argv[i], "--tab=data")) setup_start_on_data = TRUE;
         else if (!strcmp(argv[i], "--help")) {
             g_print("GoTV Setup\n  --tray  Chạy indicator\n  --cli   Cấu hình qua terminal\n");
             return 0;

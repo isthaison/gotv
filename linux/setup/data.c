@@ -112,6 +112,16 @@ static void data_error(DataUi *u, const char *msg) {
     gtk_widget_destroy(d);
 }
 
+static void data_restart_engines_if_active(void) {
+    gchar *ibus = g_find_program_in_path("ibus");
+    if (ibus) {
+        int status = system("ibus restart 2>/dev/null &");
+        if (status != 0) g_warning("ibus restart failed (status %d)", status);
+        g_free(ibus);
+    }
+    data_restart_fcitx5_if_active();
+}
+
 static gboolean data_persist(DataUi *u) {
     GError *err = NULL;
     gboolean ok = (u->tab == DATA_TAB_GIF)
@@ -124,6 +134,7 @@ static gboolean data_persist(DataUi *u) {
     }
     gtv_tables_reload();
     u->dirty = TRUE;
+    data_restart_engines_if_active();
     return TRUE;
 }
 
@@ -294,37 +305,23 @@ static void on_folder(GtkWidget *w, gpointer data) {
     g_free(dir);
 }
 
-void data_show(GtkWindow *parent) {
-    DataUi u = {0};
-    u.dlg = gtk_dialog_new_with_buttons(gtv_i18n("GoTV — Dữ liệu", "GoTV — Data"),
-        parent, GTK_DIALOG_MODAL, gtv_i18n("_Đóng", "_Close"), GTK_RESPONSE_CLOSE, NULL);
-    gtk_style_context_add_class(gtk_widget_get_style_context(u.dlg), "gtv-win");
-    /* GtkDialog has its own CSS node and content/action areas. Mark them as
-     * themed windows too so the shared Settings palette covers every surface. */
-    GtkWidget *dialog_area = gtk_dialog_get_content_area(GTK_DIALOG(u.dlg));
-    gtk_style_context_add_class(gtk_widget_get_style_context(dialog_area), "gtv-win");
-    gtk_window_set_default_size(GTK_WINDOW(u.dlg), 540, 460);
-    GtkWidget *b_close = gtk_dialog_get_widget_for_response(GTK_DIALOG(u.dlg), GTK_RESPONSE_CLOSE);
-    if (b_close) gtk_style_context_add_class(gtk_widget_get_style_context(b_close), "gtv-btn");
-
-    GtkWidget *area = dialog_area;
+static GtkWidget *build_data_content(DataUi *u, GtkWindow *parent_win) {
+    u->dlg = GTK_WIDGET(parent_win);
     GtkWidget *content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-    gtk_container_set_border_width(GTK_CONTAINER(content), 14);
-    gtk_box_pack_start(GTK_BOX(area), content, TRUE, TRUE, 0);
 
     GtkWidget *typebox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
     gtk_box_pack_start(GTK_BOX(content), typebox, FALSE, FALSE, 0);
-    u.rb_macro = gtk_radio_button_new_with_label(NULL, gtv_i18n("Macro (gõ tắt)", "Macro (shortcuts)"));
-    u.rb_emoji = gtk_radio_button_new_with_label_from_widget(
-        GTK_RADIO_BUTTON(u.rb_macro), "Emoji");
-    u.rb_gif = gtk_radio_button_new_with_label_from_widget(
-        GTK_RADIO_BUTTON(u.rb_macro), "GIF (Dev)");
-    g_signal_connect(u.rb_macro, "toggled", G_CALLBACK(on_type_toggled), &u);
-    g_signal_connect(u.rb_emoji, "toggled", G_CALLBACK(on_type_toggled), &u);
-    g_signal_connect(u.rb_gif, "toggled", G_CALLBACK(on_type_toggled), &u);
-    gtk_box_pack_start(GTK_BOX(typebox), u.rb_macro, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(typebox), u.rb_emoji, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(typebox), u.rb_gif, FALSE, FALSE, 0);
+    u->rb_macro = gtk_radio_button_new_with_label(NULL, gtv_i18n("Macro (gõ tắt)", "Macro (shortcuts)"));
+    u->rb_emoji = gtk_radio_button_new_with_label_from_widget(
+        GTK_RADIO_BUTTON(u->rb_macro), "Emoji");
+    u->rb_gif = gtk_radio_button_new_with_label_from_widget(
+        GTK_RADIO_BUTTON(u->rb_macro), "GIF (Dev)");
+    g_signal_connect(u->rb_macro, "toggled", G_CALLBACK(on_type_toggled), u);
+    g_signal_connect(u->rb_emoji, "toggled", G_CALLBACK(on_type_toggled), u);
+    g_signal_connect(u->rb_gif, "toggled", G_CALLBACK(on_type_toggled), u);
+    gtk_box_pack_start(GTK_BOX(typebox), u->rb_macro, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(typebox), u->rb_emoji, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(typebox), u->rb_gif, FALSE, FALSE, 0);
 
     GtkWidget *list_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_style_context_add_class(gtk_widget_get_style_context(list_card), "gtv-card");
@@ -332,24 +329,25 @@ void data_show(GtkWindow *parent) {
     GtkWidget *scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll),
         GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_size_request(scroll, -1, 210);
     gtk_widget_set_vexpand(scroll, TRUE);
     gtk_box_pack_start(GTK_BOX(list_card), scroll, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(content), list_card, TRUE, TRUE, 0);
-    u.store = gtk_list_store_new(2, G_TYPE_STRING, G_TYPE_STRING);
-    u.view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(u.store));
-    g_object_unref(u.store);
+    u->store = gtk_list_store_new(2, G_TYPE_STRING, G_TYPE_STRING);
+    u->view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(u->store));
+    g_object_unref(u->store);
     GtkCellRenderer *rend = gtk_cell_renderer_text_new();
-    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(u.view),
+    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(u->view),
         -1, gtv_i18n("Từ gõ", "Shortcut"), rend, "text", 0, NULL);
-    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(u.view),
+    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(u->view),
         -1, gtv_i18n("Nội dung", "Expansion"), rend, "text", 1, NULL);
-    u.val_col = gtk_tree_view_get_column(GTK_TREE_VIEW(u.view), 1);
-    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(u.view), TRUE);
-    gtk_tree_selection_set_mode(gtk_tree_view_get_selection(GTK_TREE_VIEW(u.view)),
+    u->val_col = gtk_tree_view_get_column(GTK_TREE_VIEW(u->view), 1);
+    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(u->view), TRUE);
+    gtk_tree_selection_set_mode(gtk_tree_view_get_selection(GTK_TREE_VIEW(u->view)),
         GTK_SELECTION_SINGLE);
-    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(u.view)), "changed",
-        G_CALLBACK(on_selection_changed), &u);
-    gtk_container_add(GTK_CONTAINER(scroll), u.view);
+    g_signal_connect(gtk_tree_view_get_selection(GTK_TREE_VIEW(u->view)), "changed",
+        G_CALLBACK(on_selection_changed), u);
+    gtk_container_add(GTK_CONTAINER(scroll), u->view);
 
     GtkWidget *form_card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     gtk_style_context_add_class(gtk_widget_get_style_context(form_card), "gtv-card");
@@ -365,60 +363,91 @@ void data_show(GtkWindow *parent) {
     gtk_widget_set_hexpand(form, TRUE);
     gtk_box_pack_start(GTK_BOX(form_row), form, TRUE, TRUE, 0);
     gtk_grid_attach(GTK_GRID(form), gtk_label_new(gtv_i18n("Từ gõ:", "Shortcut:")), 0, 0, 1, 1);
-    u.key_entry = gtk_entry_new();
-    gtk_entry_set_max_length(GTK_ENTRY(u.key_entry), 255);
-    gtk_widget_set_hexpand(u.key_entry, TRUE);
-    gtk_grid_attach(GTK_GRID(form), u.key_entry, 1, 0, 1, 1);
-    u.val_label = gtk_label_new(gtv_i18n("Nội dung:", "Expansion:"));
-    gtk_grid_attach(GTK_GRID(form), u.val_label, 0, 1, 1, 1);
-    u.val_entry = gtk_entry_new();
-    gtk_entry_set_max_length(GTK_ENTRY(u.val_entry), 1023);
-    gtk_widget_set_hexpand(u.val_entry, TRUE);
-    gtk_grid_attach(GTK_GRID(form), u.val_entry, 1, 1, 1, 1);
+    u->key_entry = gtk_entry_new();
+    gtk_entry_set_max_length(GTK_ENTRY(u->key_entry), 255);
+    gtk_widget_set_hexpand(u->key_entry, TRUE);
+    gtk_grid_attach(GTK_GRID(form), u->key_entry, 1, 0, 1, 1);
+    u->val_label = gtk_label_new(gtv_i18n("Nội dung:", "Expansion:"));
+    gtk_grid_attach(GTK_GRID(form), u->val_label, 0, 1, 1, 1);
+    u->val_entry = gtk_entry_new();
+    gtk_entry_set_max_length(GTK_ENTRY(u->val_entry), 1023);
+    gtk_widget_set_hexpand(u->val_entry, TRUE);
+    gtk_grid_attach(GTK_GRID(form), u->val_entry, 1, 1, 1, 1);
 
-    u.gif_preview = gtk_image_new();
-    gtk_widget_set_size_request(u.gif_preview, 64, 64);
-    gtk_box_pack_start(GTK_BOX(form_row), u.gif_preview, FALSE, FALSE, 0);
+    u->gif_preview = gtk_image_new();
+    gtk_widget_set_size_request(u->gif_preview, 64, 64);
+    gtk_box_pack_start(GTK_BOX(form_row), u->gif_preview, FALSE, FALSE, 0);
 
     GtkWidget *btns = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_box_pack_start(GTK_BOX(form_card), btns, FALSE, FALSE, 0);
     GtkWidget *b_save = gtk_button_new_with_label(gtv_i18n("Lưu", "Save"));
-    u.b_pick_gif = gtk_button_new_with_label(gtv_i18n("Thêm GIF...", "Add GIFs..."));
+    u->b_pick_gif = gtk_button_new_with_label(gtv_i18n("Thêm GIF...", "Add GIFs..."));
     GtkWidget *b_del = gtk_button_new_with_label(gtv_i18n("Xóa", "Delete"));
     GtkWidget *b_folder = gtk_button_new_with_label(gtv_i18n("Mở thư mục", "Open folder"));
     gtk_style_context_add_class(gtk_widget_get_style_context(b_save), "suggested-action");
-    gtk_style_context_add_class(gtk_widget_get_style_context(u.b_pick_gif), "gtv-btn");
+    gtk_style_context_add_class(gtk_widget_get_style_context(u->b_pick_gif), "gtv-btn");
     gtk_style_context_add_class(gtk_widget_get_style_context(b_del), "gtv-btn");
     gtk_style_context_add_class(gtk_widget_get_style_context(b_folder), "gtv-btn");
-    g_signal_connect(b_save, "clicked", G_CALLBACK(on_save), &u);
-    g_signal_connect(u.b_pick_gif, "clicked", G_CALLBACK(on_pick_gif), &u);
-    g_signal_connect(b_del, "clicked", G_CALLBACK(on_delete), &u);
-    g_signal_connect(b_folder, "clicked", G_CALLBACK(on_folder), &u);
+    g_signal_connect(b_save, "clicked", G_CALLBACK(on_save), u);
+    g_signal_connect(u->b_pick_gif, "clicked", G_CALLBACK(on_pick_gif), u);
+    g_signal_connect(b_del, "clicked", G_CALLBACK(on_delete), u);
+    g_signal_connect(b_folder, "clicked", G_CALLBACK(on_folder), u);
     gtk_box_pack_start(GTK_BOX(btns), b_save, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(btns), u.b_pick_gif, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(btns), u->b_pick_gif, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(btns), b_del, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(btns), b_folder, FALSE, FALSE, 0);
 
-    u.note = gtk_label_new(gtv_i18n("Thay đổi lưu vào file riêng của bạn. Đóng cửa sổ này sẽ restart IBus/Fcitx5 đang hoạt động để nạp bảng mới.",
-                                    "Changes are saved to your personal file. Closing this window restarts active IBus/Fcitx5 engines to load the new table."));
-    gtk_style_context_add_class(gtk_widget_get_style_context(u.note), "gtv-card-sub");
-    gtk_label_set_line_wrap(GTK_LABEL(u.note), TRUE);
-    gtk_label_set_xalign(GTK_LABEL(u.note), 0.0);
-    gtk_box_pack_start(GTK_BOX(content), u.note, FALSE, FALSE, 0);
+    u->note = gtk_label_new(gtv_i18n("Thay đổi lưu vào file riêng của bạn và tự động nạp lại cho IBus/Fcitx5.",
+                                     "Changes are saved to your personal file and reloaded for IBus/Fcitx5."));
+    gtk_style_context_add_class(gtk_widget_get_style_context(u->note), "gtv-card-sub");
+    gtk_label_set_line_wrap(GTK_LABEL(u->note), TRUE);
+    gtk_label_set_xalign(GTK_LABEL(u->note), 0.0);
+    gtk_box_pack_start(GTK_BOX(content), u->note, FALSE, FALSE, 0);
 
-    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(u.rb_macro), TRUE);
-    data_refresh(&u);
-    gtk_widget_show_all(u.dlg);
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(u->rb_macro), TRUE);
+    data_refresh(u);
+    return content;
+}
+
+GtkWidget *data_create_panel(GtkWindow *parent_win) {
+    DataUi *u = g_new0(DataUi, 1);
+    GtkWidget *content = build_data_content(u, parent_win);
+    g_object_set_data_full(G_OBJECT(content), "gtv-data-ui", u, g_free);
+    g_signal_connect_swapped(content, "map", G_CALLBACK(sync_tab_ui), u);
+    return content;
+}
+
+void data_panel_select_tab(GtkWidget *panel, int tab) {
+    if (!panel) return;
+    DataUi *u = g_object_get_data(G_OBJECT(panel), "gtv-data-ui");
+    if (!u) return;
+    if (tab == DATA_TAB_GIF && u->rb_gif)
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(u->rb_gif), TRUE);
+    else if (tab == DATA_TAB_EMOJI && u->rb_emoji)
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(u->rb_emoji), TRUE);
+    else if (u->rb_macro)
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(u->rb_macro), TRUE);
+    sync_tab_ui(u);
+    data_refresh(u);
+}
+
+void data_show(GtkWindow *parent) {
+    DataUi u = {0};
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(gtv_i18n("GoTV — Dữ liệu", "GoTV — Data"),
+        parent, GTK_DIALOG_MODAL, gtv_i18n("_Đóng", "_Close"), GTK_RESPONSE_CLOSE, NULL);
+    gtk_style_context_add_class(gtk_widget_get_style_context(dlg), "gtv-win");
+    GtkWidget *dialog_area = gtk_dialog_get_content_area(GTK_DIALOG(dlg));
+    gtk_style_context_add_class(gtk_widget_get_style_context(dialog_area), "gtv-win");
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 540, 460);
+    GtkWidget *b_close = gtk_dialog_get_widget_for_response(GTK_DIALOG(dlg), GTK_RESPONSE_CLOSE);
+    if (b_close) gtk_style_context_add_class(gtk_widget_get_style_context(b_close), "gtv-btn");
+
+    GtkWidget *content = build_data_content(&u, GTK_WINDOW(dlg));
+    gtk_container_set_border_width(GTK_CONTAINER(content), 14);
+    gtk_box_pack_start(GTK_BOX(dialog_area), content, TRUE, TRUE, 0);
+
+    gtk_widget_show_all(dlg);
     sync_tab_ui(&u);
-    gtk_dialog_run(GTK_DIALOG(u.dlg));
-    if (u.dirty) {
-        gchar *ibus = g_find_program_in_path("ibus");
-        if (ibus) {
-            int status = system("ibus restart 2>/dev/null &");
-            if (status != 0) g_warning("ibus restart failed (status %d)", status);
-            g_free(ibus);
-        }
-        data_restart_fcitx5_if_active();
-    }
-    gtk_widget_destroy(u.dlg);
+    gtk_dialog_run(GTK_DIALOG(dlg));
+    gtk_widget_destroy(dlg);
 }

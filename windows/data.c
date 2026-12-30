@@ -2,6 +2,7 @@
 #include "app.h"
 #include "gif_download.h"
 #include "resource.h"
+#include "setup.h"
 #include "win_utf.h"
 #include "win_ui.h"
 #include "internal.h"
@@ -45,6 +46,7 @@ enum {
 #define WM_GTV_GIF_PACK_DONE (WM_APP + 41)
 
 static HWND s_hwndData = NULL;
+static BOOL s_dataEmbedded = FALSE;
 static HWND s_hwndKey = NULL;
 static HWND s_hwndVal = NULL;
 static HFONT s_hEditFont = NULL;
@@ -611,7 +613,8 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         bx += bw2 + gap;
         d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw3, btn_y + btn_h }, gtv_i18n("Mở thư mục", "Open folder"), HIT_DATA_FOLDER, FALSE, TRUE, f_btn, dpi);
     }
-    d_button(g, mem, pal, (RECT){ cw - pad - bw4, btn_y, cw - pad, btn_y + btn_h }, gtv_i18n("Đóng", "Close"), HIT_DATA_CLOSE, FALSE, TRUE, f_btn, dpi);
+    if (!s_dataEmbedded)
+        d_button(g, mem, pal, (RECT){ cw - pad - bw4, btn_y, cw - pad, btn_y + btn_h }, gtv_i18n("Đóng", "Close"), HIT_DATA_CLOSE, FALSE, TRUE, f_btn, dpi);
 
     RECT note_rc = { pad, ch - dsc(36, dpi), cw - pad, ch - dsc(8, dpi) };
     if (s_toast.visible) {
@@ -643,7 +646,8 @@ static int d_find_hit(POINT pt) {
 
 static void data_apply_theme(HWND hwnd) {
     const GtvUiPalette *pal = gtv_ui_palette();
-    gtv_ui_apply_dwm_frame(hwnd, FALSE);
+    if (!s_dataEmbedded)
+        gtv_ui_apply_dwm_frame(hwnd, FALSE);
     if (s_hEditBrush) DeleteObject(s_hEditBrush);
     s_hEditBrush = CreateSolidBrush(pal->edit_bg);
     if (s_hwndKey) InvalidateRect(s_hwndKey, NULL, TRUE);
@@ -657,7 +661,8 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             gtv_ui_gdip_acquire();
             gtv_ui_hit_init(&s_hitList, s_hits, (int)G_N_ELEMENTS(s_hits));
             gtv_ui_register_themed_window(hwnd);
-            gtv_ui_apply_dwm_frame(hwnd, FALSE);
+            if (!s_dataEmbedded)
+                gtv_ui_apply_dwm_frame(hwnd, FALSE);
 
             UINT dpi = gtv_ui_dpi(hwnd);
             s_hEditFont = gtv_ui_make_font(12, FW_NORMAL, dpi);
@@ -833,6 +838,7 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             gtv_ui_toast_clear(&s_toast, hwnd, TIMER_DATA_TOAST);
             gtv_ui_unregister_themed_window(hwnd);
             s_hwndData = NULL;
+            s_dataEmbedded = FALSE;
             s_hwndKey = NULL;
             s_hwndVal = NULL;
             clear_gif_thumbs();
@@ -845,14 +851,7 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-void gtv_data_show(HWND parent) {
-    (void)parent;
-    if (s_hwndData && IsWindow(s_hwndData)) {
-        if (IsIconic(s_hwndData)) ShowWindow(s_hwndData, SW_RESTORE);
-        SetForegroundWindow(s_hwndData);
-        return;
-    }
-    HINSTANCE hinst = GetModuleHandle(NULL);
+static void data_register_class(HINSTANCE hinst) {
     WNDCLASSEXW wc = {0};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = DataWndProc;
@@ -861,26 +860,60 @@ void gtv_data_show(HWND parent) {
     wc.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
     wc.lpszClassName = L"GoTVDataWindow";
     RegisterClassExW(&wc);
+}
 
-    UINT dpi = gtv_ui_dpi(NULL);
-    int w = dsc(580, dpi), h = dsc(520, dpi);
-    int x = 0, y = 0;
-    gtv_ui_center_rect(w, h, &x, &y);
-
-    RECT wr = { 0, 0, w, h };
-    AdjustWindowRectEx(&wr, WS_OVERLAPPEDWINDOW, FALSE, 0);
-
-    s_dataTab = DATA_TAB_MACRO;
-    gtv_ui_list_reset(&s_list);
-    s_hoverId = HIT_DATA_NONE;
-    gunichar2 *wtitle = g_utf8_to_utf16(gtv_i18n("GoTV — Dữ liệu", "GoTV — Data"), -1, NULL, NULL, NULL);
-    s_hwndData = CreateWindowExW(0, L"GoTVDataWindow", (LPCWSTR)(wtitle ? wtitle : L"GoTV"),
-                                 WS_OVERLAPPEDWINDOW, x, y, wr.right - wr.left, wr.bottom - wr.top,
-                                 NULL, NULL, hinst, NULL);
-    g_free(wtitle);
-    if (s_hwndData) {
-        ShowWindow(s_hwndData, SW_SHOW);
-        SetForegroundWindow(s_hwndData);
-        UpdateWindow(s_hwndData);
+void gtv_data_pane_sync(HWND parent, RECT area, BOOL visible) {
+    if (!visible || !parent) {
+        gtv_data_pane_hide();
+        return;
     }
+    int w = area.right - area.left;
+    int h = area.bottom - area.top;
+    if (w < 100 || h < 100) return;
+
+    if (!s_hwndData || !IsWindow(s_hwndData) || !s_dataEmbedded) {
+        if (s_hwndData && IsWindow(s_hwndData)) DestroyWindow(s_hwndData);
+        HINSTANCE hinst = GetModuleHandle(NULL);
+        data_register_class(hinst);
+        s_dataEmbedded = TRUE;
+        gtv_ui_list_reset(&s_list);
+        s_hoverId = HIT_DATA_NONE;
+        s_hwndData = CreateWindowExW(0, L"GoTVDataWindow", L"",
+                                     WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN,
+                                     area.left, area.top, w, h,
+                                     parent, NULL, hinst, NULL);
+    } else {
+        MoveWindow(s_hwndData, area.left, area.top, w, h, TRUE);
+        if (!IsWindowVisible(s_hwndData))
+            ShowWindow(s_hwndData, SW_SHOW);
+        InvalidateRect(s_hwndData, NULL, FALSE);
+    }
+}
+
+void gtv_data_pane_hide(void) {
+    if (s_hwndData && IsWindow(s_hwndData) && s_dataEmbedded && IsWindowVisible(s_hwndData))
+        ShowWindow(s_hwndData, SW_HIDE);
+}
+
+void gtv_data_pane_destroy(void) {
+    if (s_hwndData && IsWindow(s_hwndData) && s_dataEmbedded)
+        DestroyWindow(s_hwndData);
+}
+
+void gtv_data_pane_select_tab(int tab) {
+    if (tab < DATA_TAB_MACRO || tab > DATA_TAB_GIF) tab = DATA_TAB_MACRO;
+    s_dataTab = tab;
+    gtv_ui_list_reset(&s_list);
+    if (s_hwndKey) set_edit_text(s_hwndKey, "");
+    if (s_hwndVal) set_edit_text(s_hwndVal, "");
+    if (s_hwndData && IsWindow(s_hwndData)) {
+        RECT cr;
+        GetClientRect(s_hwndData, &cr);
+        layout_edits(s_hwndData, cr.right, cr.bottom);
+        InvalidateRect(s_hwndData, NULL, FALSE);
+    }
+}
+
+void gtv_data_show(HWND parent) {
+    gtv_setup_show_data(parent, GTV_DATA_TAB_MACRO);
 }

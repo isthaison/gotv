@@ -309,10 +309,11 @@ extern void GoTVCheckForUpdates(BOOL manual);
 @end
 
 /* -------------------------------------------------------------------------
- * GtvDataWindow: Macro and Emoji table manager
+ * GtvDataWindow: Macro, Emoji and GIF table manager (embedded in Settings)
  * ------------------------------------------------------------------------- */
 @interface GtvDataWindow : NSObject <NSTableViewDataSource, NSTableViewDelegate> {
     NSWindow *window;
+    NSView *container;
     NSPopUpButton *typePop;
     NSTableView *table;
     NSTableColumn *colKey;
@@ -330,6 +331,8 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSInteger tab; /* 0 = Macro, 1 = Emoji, 2 = GIF */
 }
 + (instancetype)shared;
+- (NSView *)embeddedViewWithFrame:(NSRect)frame;
+- (void)selectSubTab:(NSInteger)subTab;
 - (void)show;
 - (void)refresh;
 - (void)applyLanguage;
@@ -351,8 +354,10 @@ extern void GoTVCheckForUpdates(BOOL manual);
 }
 
 - (void)applyLanguage {
-    if (!window) return;
-    [window setTitle:[NSString stringWithUTF8String:gtv_i18n("GoTV — Bảng gõ tắt, Emoji & GIF", "GoTV — Shortcuts, Emoji & GIF")]];
+    if (!container) return;
+    if (window) {
+        [window setTitle:[NSString stringWithUTF8String:gtv_i18n("GoTV — Bảng gõ tắt, Emoji & GIF", "GoTV — Shortcuts, Emoji & GIF")]];
+    }
     NSInteger sel = [typePop indexOfSelectedItem];
     if (sel < 0) sel = tab;
     [typePop removeAllItems];
@@ -378,40 +383,41 @@ extern void GoTVCheckForUpdates(BOOL manual);
     [btnPickGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Thêm GIF...", "Add GIFs...")]];
     [btnPickGif setHidden:!isGif];
     [gifPreview setHidden:!isGif];
-    [keyField setFrame:NSMakeRect(78, 86, isGif ? 320 : 390, 26)];
-    [valField setFrame:NSMakeRect(78, 54, isGif ? 320 : 390, 26)];
+    CGFloat w = [container frame].size.width;
+    CGFloat fieldW = isGif ? (w - 154) : (w - 86);
+    if (fieldW < 180) fieldW = 180;
+    [keyField setFrame:NSMakeRect(78, 86, fieldW, 26)];
+    [valField setFrame:NSMakeRect(78, 54, fieldW, 26)];
+    [gifPreview setFrame:NSMakeRect(w - 68, 54, 60, 58)];
     [btnRemove setTitle:[NSString stringWithUTF8String:gtv_i18n("Xóa chọn", "Delete")]];
     [btnFolder setTitle:[NSString stringWithUTF8String:gtv_i18n("Mở thư mục", "Open folder")]];
 }
 
-- (void)show {
-    if (!window) {
-        NSRect frame = NSMakeRect(0, 0, 480, 440);
-        window = [[NSWindow alloc] initWithContentRect:frame
-                                             styleMask:(NSTitledWindowMask | NSClosableWindowMask | NSMiniaturizableWindowMask)
-                                               backing:NSBackingStoreBuffered
-                                                 defer:NO];
-        [window setReleasedWhenClosed:NO];
-        NSView *view = [window contentView];
+- (NSView *)embeddedViewWithFrame:(NSRect)frame {
+    if (!container) {
+        container = [[NSView alloc] initWithFrame:frame];
+        CGFloat w = frame.size.width;
+        CGFloat h = frame.size.height;
 
-        typePop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(12, 402, 170, 26) pullsDown:NO];
+        typePop = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(8, h - 38, 174, 26) pullsDown:NO];
         [typePop setTarget:self];
         [typePop setAction:@selector(typeChanged:)];
-        [view addSubview:typePop];
+        [container addSubview:typePop];
         [typePop release];
 
         noteLabel = [NSTextField labelWithString:@""];
-        [noteLabel setFrame:NSMakeRect(190, 402, 278, 26)];
+        [noteLabel setFrame:NSMakeRect(190, h - 38, w - 198, 26)];
         [[noteLabel cell] setTruncatesLastVisibleLine:YES];
-        [view addSubview:noteLabel];
+        [container addSubview:noteLabel];
 
-        NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(12, 122, 456, 268)] autorelease];
+        NSScrollView *scroll = [[[NSScrollView alloc] initWithFrame:NSMakeRect(8, 122, w - 16, h - 170)] autorelease];
         [scroll setHasVerticalScroller:YES];
         [scroll setBorderType:NSBezelBorder];
         table = [[NSTableView alloc] initWithFrame:[[scroll contentView] bounds]];
         colKey = [[[NSTableColumn alloc] initWithIdentifier:@"key"] autorelease];
         [colKey setWidth:150];
         colVal = [[[NSTableColumn alloc] initWithIdentifier:@"value"] autorelease];
+        [colVal setWidth:(w - 190)];
         [table addTableColumn:colKey];
         [table addTableColumn:colVal];
         [table setDataSource:self];
@@ -419,31 +425,31 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [table setAllowsMultipleSelection:NO];
         [scroll setDocumentView:table];
         [table release];
-        [view addSubview:scroll];
+        [container addSubview:scroll];
 
         keyLabel = [NSTextField labelWithString:@""];
-        [keyLabel setFrame:NSMakeRect(12, 88, 60, 22)];
-        [view addSubview:keyLabel];
-        keyField = [[NSTextField alloc] initWithFrame:NSMakeRect(78, 86, 390, 26)];
-        [view addSubview:keyField];
+        [keyLabel setFrame:NSMakeRect(8, 88, 66, 22)];
+        [container addSubview:keyLabel];
+        keyField = [[NSTextField alloc] initWithFrame:NSMakeRect(78, 86, w - 86, 26)];
+        [container addSubview:keyField];
         [keyField release];
 
         valLabel = [NSTextField labelWithString:@""];
-        [valLabel setFrame:NSMakeRect(12, 56, 60, 22)];
-        [view addSubview:valLabel];
-        valField = [[NSTextField alloc] initWithFrame:NSMakeRect(78, 54, 390, 26)];
-        [view addSubview:valField];
+        [valLabel setFrame:NSMakeRect(8, 56, 66, 22)];
+        [container addSubview:valLabel];
+        valField = [[NSTextField alloc] initWithFrame:NSMakeRect(78, 54, w - 86, 26)];
+        [container addSubview:valField];
         [valField release];
 
-        gifPreview = [[NSImageView alloc] initWithFrame:NSMakeRect(408, 54, 60, 58)];
+        gifPreview = [[NSImageView alloc] initWithFrame:NSMakeRect(w - 68, 54, 60, 58)];
         [gifPreview setImageScaling:NSImageScaleProportionallyUpOrDown];
         [gifPreview setImageFrameStyle:NSImageFrameGrayBezel];
         [gifPreview setAnimates:YES];
         [gifPreview setHidden:YES];
-        [view addSubview:gifPreview];
+        [container addSubview:gifPreview];
         [gifPreview release];
 
-        btnAdd = [[[NSButton alloc] initWithFrame:NSMakeRect(12, 12, 76, 30)] autorelease];
+        btnAdd = [[[NSButton alloc] initWithFrame:NSMakeRect(8, 12, 76, 30)] autorelease];
         [btnAdd setButtonType:NSMomentaryPushInButton];
         [btnAdd setBezelStyle:NSRoundedBezelStyle];
         if ([btnAdd respondsToSelector:@selector(setBezelColor:)]) {
@@ -451,48 +457,51 @@ extern void GoTVCheckForUpdates(BOOL manual);
         }
         [btnAdd setTarget:self];
         [btnAdd setAction:@selector(addOrUpdate:)];
-        [view addSubview:btnAdd];
+        [container addSubview:btnAdd];
 
-        btnPickGif = [[[NSButton alloc] initWithFrame:NSMakeRect(94, 12, 102, 30)] autorelease];
+        btnPickGif = [[[NSButton alloc] initWithFrame:NSMakeRect(90, 12, 108, 30)] autorelease];
         [btnPickGif setButtonType:NSMomentaryPushInButton];
         [btnPickGif setBezelStyle:NSRoundedBezelStyle];
         [btnPickGif setTarget:self];
         [btnPickGif setAction:@selector(pickGifFiles:)];
         [btnPickGif setHidden:YES];
-        [view addSubview:btnPickGif];
+        [container addSubview:btnPickGif];
 
-        btnRemove = [[[NSButton alloc] initWithFrame:NSMakeRect(202, 12, 86, 30)] autorelease];
+        btnRemove = [[[NSButton alloc] initWithFrame:NSMakeRect(204, 12, 92, 30)] autorelease];
         [btnRemove setButtonType:NSMomentaryPushInButton];
         [btnRemove setBezelStyle:NSRoundedBezelStyle];
         [btnRemove setTarget:self];
         [btnRemove setAction:@selector(removeSelected:)];
-        [view addSubview:btnRemove];
+        [container addSubview:btnRemove];
 
-        btnFolder = [[[NSButton alloc] initWithFrame:NSMakeRect(294, 12, 114, 30)] autorelease];
+        btnFolder = [[[NSButton alloc] initWithFrame:NSMakeRect(302, 12, 120, 30)] autorelease];
         [btnFolder setButtonType:NSMomentaryPushInButton];
         [btnFolder setBezelStyle:NSRoundedBezelStyle];
         [btnFolder setTarget:self];
         [btnFolder setAction:@selector(openFolder:)];
-        [view addSubview:btnFolder];
+        [container addSubview:btnFolder];
+
+        [self applyLanguage];
+        [self refresh];
     }
-    GtvConfig cfg;
-    memset(&cfg, 0, sizeof(cfg));
-    gchar *cfg_dir = gtv_user_path(g_get_user_config_dir(), NULL);
-    gtv_config_load(&cfg, cfg_dir);
-    g_free(cfg_dir);
-    BOOL isLight = (cfg.ui_theme == GTV_THEME_LIGHT);
-    gtv_config_clear(&cfg);
-    if (@available(macOS 10.14, *)) {
-        [window setAppearance:[NSAppearance appearanceNamed:(isLight ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua)]];
+    return container;
+}
+
+- (void)selectSubTab:(NSInteger)subTab {
+    if (subTab < 0 || subTab > 2) subTab = 0;
+    tab = subTab;
+    if (typePop && tab < [typePop numberOfItems]) {
+        [typePop selectItemAtIndex:tab];
     }
-    [window setBackgroundColor:(isLight
-        ? [NSColor colorWithCalibratedRed:0.980 green:0.969 blue:0.949 alpha:1.0]
-        : [NSColor colorWithCalibratedRed:0.094 green:0.086 blue:0.090 alpha:1.0])];
+    [keyField setStringValue:@""];
+    [valField setStringValue:@""];
+    [self updateGifPreview:NULL];
     [self applyLanguage];
     [self refresh];
-    [window center];
-    [window makeKeyAndOrderFront:nil];
-    [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
+}
+
+- (void)show {
+    GoTVShowDataWindow();
 }
 
 - (void)refresh {
@@ -694,7 +703,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
 @interface GtvPreferencesWindow : NSObject {
     NSWindow *window;
     NSTabView *tabView;
-    NSButton *navBtns[5];
+    NSButton *navBtns[6];
     NSBox *navActivePill;
     NSBox *navAccentBar;
     NSTextField *pageTitle;
@@ -747,6 +756,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
 }
 + (instancetype)shared;
 - (void)show;
+- (void)showDataTab:(NSInteger)subTab;
 - (void)loadFromConfig;
 - (void)applyLanguage;
 - (IBAction)navClicked:(id)sender;
@@ -833,12 +843,15 @@ extern void GoTVCheckForUpdates(BOOL manual);
 }
 
 - (void)selectTab:(NSInteger)idx {
-    if (idx < 0 || idx >= 5) idx = 0;
+    if (idx < 0 || idx >= 6) idx = 0;
     activeTab = idx;
     [tabView selectTabViewItemAtIndex:idx];
     NSRect br = [navBtns[idx] frame];
     [navActivePill setFrame:br];
     [navAccentBar setFrame:NSMakeRect(br.origin.x + 2, br.origin.y + 8, 3, br.size.height - 16)];
+    if (idx == 3) {
+        [[GtvDataWindow shared] refresh];
+    }
     [self applyLanguage];
 }
 
@@ -849,14 +862,15 @@ extern void GoTVCheckForUpdates(BOOL manual);
 - (void)applyLanguage {
     if (!window) return;
     [window setTitle:[NSString stringWithUTF8String:gtv_i18n("GoTV — Cài đặt", "GoTV — Settings")]];
-    const char *navVi[5] = { "Tổng quan", "Kiểu gõ", "Từ điển", "Phím tắt", "Thông tin" };
-    const char *navEn[5] = { "General", "Typing Modes", "Dictionaries", "Shortcuts", "About" };
-    const char *hdrVi[5] = { "Cài đặt GoTV", "Kiểu gõ & Chính tả", "Từ điển & Gợi ý", "Phím tắt & Dữ liệu", "Thông tin GoTV" };
-    const char *hdrEn[5] = { "GoTV Settings", "Typing Modes", "Dictionaries", "Shortcuts & Data", "About GoTV" };
-    for (int i = 0; i < 5; i++) {
+    const char *navVi[6] = { "Tổng quan", "Kiểu gõ", "Từ điển", "Macro, Emoji & GIF", "Phím tắt", "Thông tin" };
+    const char *navEn[6] = { "General", "Typing Modes", "Dictionaries", "Macro, Emoji & GIF", "Shortcuts", "About" };
+    const char *hdrVi[6] = { "Cài đặt GoTV", "Kiểu gõ & Chính tả", "Từ điển & Gợi ý", "Macro, Emoji & GIF", "Phím tắt & Dữ liệu", "Thông tin GoTV" };
+    const char *hdrEn[6] = { "GoTV Settings", "Typing Modes", "Dictionaries", "Macro, Emoji & GIF", "Shortcuts & Data", "About GoTV" };
+    for (int i = 0; i < 6; i++) {
         [navBtns[i] setTitle:[NSString stringWithUTF8String:gtv_i18n(navVi[i], navEn[i])]];
     }
     [pageTitle setStringValue:[NSString stringWithUTF8String:gtv_i18n(hdrVi[activeTab], hdrEn[activeTab])]];
+    [[GtvDataWindow shared] applyLanguage];
 
     [gModeTitle setStringValue:[NSString stringWithUTF8String:gtv_i18n("Kiểu gõ", "Input method")]];
     [gDictTitle setStringValue:[NSString stringWithUTF8String:gtv_i18n("Từ điển offline", "Offline dictionary")]];
@@ -933,7 +947,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [navAccentBar setFillColor:[self cAccent]];
         [root addSubview:navAccentBar];
 
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             NSButton *nb = [[[NSButton alloc] initWithFrame:NSMakeRect(10, 382 - i * 40, 174, 34)] autorelease];
             [nb setBordered:NO];
             [nb setButtonType:NSMomentaryChangeButton];
@@ -1002,6 +1016,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [v0 addSubview:gMacroSub];
         gBtnMacro = [[[NSButton alloc] initWithFrame:NSMakeRect(376, 204, 108, 30)] autorelease];
         [gBtnMacro setBezelStyle:NSRoundedBezelStyle];
+        [gBtnMacro setTag:0];
         [gBtnMacro setTarget:self];
         [gBtnMacro setAction:@selector(openDataWindow:)];
         [v0 addSubview:gBtnMacro];
@@ -1014,6 +1029,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [v0 addSubview:gEmojiSub];
         gBtnEmoji = [[[NSButton alloc] initWithFrame:NSMakeRect(376, 136, 108, 30)] autorelease];
         [gBtnEmoji setBezelStyle:NSRoundedBezelStyle];
+        [gBtnEmoji setTag:1];
         [gBtnEmoji setTarget:self];
         [gBtnEmoji setAction:@selector(openDataWindow:)];
         [v0 addSubview:gBtnEmoji];
@@ -1109,7 +1125,12 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [v2 addSubview:btnAppDicts];
         [tabView addTabViewItem:ti2];
 
-        /* Tab 3: Shortcuts */
+        /* Tab 3: Macro, Emoji & GIF (embedded directly in Settings) */
+        NSTabViewItem *tiData = [[[NSTabViewItem alloc] initWithIdentifier:@"data"] autorelease];
+        [tiData setView:[[GtvDataWindow shared] embeddedViewWithFrame:NSMakeRect(0, 0, 510, 404)]];
+        [tabView addTabViewItem:tiData];
+
+        /* Tab 4: Shortcuts */
         NSTabViewItem *ti3 = [[[NSTabViewItem alloc] initWithIdentifier:@"3"] autorelease];
         NSView *v3 = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 510, 404)] autorelease];
         [ti3 setView:v3];
@@ -1118,12 +1139,13 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [v3 addSubview:lUtil];
         btnData = [[[NSButton alloc] initWithFrame:NSMakeRect(344, 339, 140, 30)] autorelease];
         [btnData setBezelStyle:NSRoundedBezelStyle];
+        [btnData setTag:0];
         [btnData setTarget:self];
         [btnData setAction:@selector(openDataWindow:)];
         [v3 addSubview:btnData];
         [tabView addTabViewItem:ti3];
 
-        /* Tab 4: About */
+        /* Tab 5: About */
         NSTabViewItem *ti4 = [[[NSTabViewItem alloc] initWithIdentifier:@"4"] autorelease];
         NSView *v4 = [[[NSView alloc] initWithFrame:NSMakeRect(0, 0, 510, 404)] autorelease];
         [ti4 setView:v4];
@@ -1321,9 +1343,15 @@ extern void GoTVCheckForUpdates(BOOL manual);
     [[NSNotificationCenter defaultCenter] postNotificationName:@"GoTVConfigDidChange" object:nil];
 }
 
+- (void)showDataTab:(NSInteger)subTab {
+    [self show];
+    [[GtvDataWindow shared] selectSubTab:subTab];
+    [self selectTab:3];
+}
+
 - (IBAction)openDataWindow:(id)sender {
-    (void)sender;
-    [[GtvDataWindow shared] show];
+    NSInteger subTab = [sender respondsToSelector:@selector(tag)] ? [(NSButton *)sender tag] : 0;
+    [self showDataTab:subTab];
 }
 
 - (IBAction)openAppDictsWindow:(id)sender {
@@ -1360,5 +1388,5 @@ void GoTVShowStartupSplash(void) {
 }
 
 void GoTVShowDataWindow(void) {
-    [[GtvDataWindow shared] show];
+    [[GtvPreferencesWindow shared] showDataTab:0];
 }

@@ -204,9 +204,10 @@ enum {
     NAV_TYPING = 1,
     NAV_CHARSET = 2,
     NAV_DICTS = 3,
-    NAV_SHORTCUTS = 4,
-    NAV_ABOUT = 5,
-    NAV_COUNT = 6
+    NAV_DATA = 4,
+    NAV_SHORTCUTS = 5,
+    NAV_ABOUT = 6,
+    NAV_COUNT = 7
 };
 
 enum {
@@ -507,6 +508,7 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         { .icon = "\xE2\x8C\xA8", .label = tr("Kiểu gõ", "Typing Modes"),             .id = HIT_NAV_BASE + NAV_TYPING },
         { .icon = "\xE2\x87\x84", .label = tr("Chuyển mã & Font", "Charset & Fonts"), .id = HIT_NAV_BASE + NAV_CHARSET },
         { .icon = "\xE2\x89\xA1", .label = tr("Từ điển", "Dictionaries"),             .id = HIT_NAV_BASE + NAV_DICTS },
+        { .icon = "\xE2\x9C\xA6", .label = tr("Macro, Emoji & GIF", "Macro, Emoji & GIF"), .id = HIT_NAV_BASE + NAV_DATA },
         { .icon = "\xE2\x8C\x98", .label = tr("Phím tắt", "Shortcuts"),               .id = HIT_NAV_BASE + NAV_SHORTCUTS },
         { .icon = "\xE2\x93\x98", .label = tr("Thông tin", "About"),                  .id = HIT_NAV_BASE + NAV_ABOUT },
     };
@@ -528,6 +530,7 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         tr("Kiểu gõ & Chính tả", "Typing Modes"),
         tr("Chuyển mã & Font", "Charset & Fonts"),
         tr("Từ điển & Gợi ý", "Dictionaries"),
+        tr("Macro, Emoji & GIF", "Macro, Emoji & GIF"),
         tr("Phím tắt & Bàn phím", "Shortcuts & Keyboards"),
         tr("Thông tin GoTV", "About GoTV"),
     };
@@ -537,6 +540,8 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
 
     if (s_sw.active_tab != NAV_CHARSET)
         gtv_charset_pane_hide(hwnd);
+    if (s_sw.active_tab != NAV_DATA)
+        gtv_data_pane_hide();
 
     int tw = sc(40, dpi);
     int th = sc(22, dpi);
@@ -916,6 +921,11 @@ static void paint_setup_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         RECT app_btn = { c4.right - sc(16, dpi) - bw, c4.top + (card_h - bh) / 2, c4.right - sc(16, dpi), c4.top + (card_h + bh) / 2 };
         draw_button(g, mem, pal, app_btn, tr("Theo từng ứng dụng...", "Per-app..."), HIT_BTN_APP_DICTS, FALSE, TRUE, f_btn, dpi);
 
+    } else if (s_sw.active_tab == NAV_DATA) {
+        ad_sync_search_edit(s_hwndSetup, NULL, dpi);
+        RECT data_area = { cx - sc(16, dpi), cy - sc(14, dpi), cx + cwid + sc(16, dpi), ch - sc(6, dpi) };
+        gtv_data_pane_sync(hwnd, data_area, TRUE);
+
     } else if (s_sw.active_tab == NAV_SHORTCUTS) {
         RECT c1 = gtv_ui_draw_card_frame(g, mem, pal, cx, cy, cwid, card_h,
                                   tr("Phím chuyển E/V: Ctrl + Shift", "E/V Switch key: Ctrl + Shift"),
@@ -1123,8 +1133,18 @@ static void handle_hit(HWND hwnd, int id) {
             break;
         }
         case HIT_BTN_MACRO_CFG:
+            gtv_data_pane_select_tab(GTV_DATA_TAB_MACRO);
+            s_sw.active_tab = NAV_DATA;
+            s_sw.app_dicts_mode = FALSE;
+            ad_close_picker(hwnd);
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
         case HIT_BTN_EMOJI_CFG:
-            gtv_data_show(hwnd);
+            gtv_data_pane_select_tab(GTV_DATA_TAB_EMOJI);
+            s_sw.active_tab = NAV_DATA;
+            s_sw.app_dicts_mode = FALSE;
+            ad_close_picker(hwnd);
+            InvalidateRect(hwnd, NULL, FALSE);
             break;
         case HIT_BTN_KEYBOARD:
             gtv_keyboard_show(hwnd);
@@ -1459,6 +1479,7 @@ static LRESULT CALLBACK SetupWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             return 0;
         case WM_DESTROY:
             gtv_charset_pane_destroy(hwnd);
+            gtv_data_pane_destroy();
             s_hwndSetup = NULL;
             s_sw.app_dicts_mode = FALSE;
             s_sw.ad_pick_open = FALSE;
@@ -1657,6 +1678,17 @@ void gtv_setup_show_charset(HWND parent) {
     gtv_setup_show(parent);
     if (s_hwndSetup && IsWindow(s_hwndSetup)) {
         s_sw.active_tab = NAV_CHARSET;
+        s_sw.app_dicts_mode = FALSE;
+        ad_close_picker(s_hwndSetup);
+        InvalidateRect(s_hwndSetup, NULL, FALSE);
+    }
+}
+
+void gtv_setup_show_data(HWND parent, int sub_tab) {
+    gtv_setup_show(parent);
+    if (s_hwndSetup && IsWindow(s_hwndSetup)) {
+        gtv_data_pane_select_tab(sub_tab);
+        s_sw.active_tab = NAV_DATA;
         s_sw.app_dicts_mode = FALSE;
         ad_close_picker(s_hwndSetup);
         InvalidateRect(s_hwndSetup, NULL, FALSE);
