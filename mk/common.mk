@@ -1,7 +1,19 @@
-# Shared sources + version for all platforms (Linux/macOS/Windows).
-# Single writer for the file list: both Makefile and Makefile.win include this.
-# Release version itself lives in ./VERSION; gtv.sh bump rewrites it.
-GTV_VERSION := $(shell cat $(dir $(lastword $(MAKEFILE_LIST)))../VERSION 2>/dev/null || echo 0.8.0)
+# Shared sources + metadata for all platforms (Linux/macOS/Windows).
+# Single source of truth: ./project.conf (sync manifests via `bash gtv.sh sync-meta`).
+_ROOT := $(dir $(lastword $(MAKEFILE_LIST)))..
+_CONF := $(_ROOT)/project.conf
+_get_conf = $(shell sed -n 's/^$(1)=//p' $(_CONF) 2>/dev/null | head -n 1)
+
+GTV_VERSION      := $(or $(call _get_conf,VERSION),$(shell cat $(_ROOT)/VERSION 2>/dev/null || echo 0.8.0))
+GTV_APP_NAME     := $(or $(call _get_conf,APP_NAME),GoTV)
+GTV_PRODUCT_NAME := $(or $(call _get_conf,PRODUCT_NAME),GoTV - Vietnamese Input Method)
+GTV_PUBLISHER    := $(or $(call _get_conf,PUBLISHER),Thai Son (isthaison))
+GTV_AUTHOR       := $(or $(call _get_conf,AUTHOR),Thai Son (isthaison))
+GTV_COPYRIGHT    := $(or $(call _get_conf,COPYRIGHT),Copyright (C) 2026 Thai Son (isthaison). MIT License)
+GTV_TRADEMARKS   := $(or $(call _get_conf,TRADEMARKS),GoTV / GoTiengViet)
+GTV_LICENSE      := $(or $(call _get_conf,LICENSE),MIT)
+GTV_HOMEPAGE     := $(or $(call _get_conf,HOMEPAGE),https://github.com/isthaison/gotv)
+GTV_REPO         := $(or $(call _get_conf,REPO),isthaison/gotv)
 
 ENGINE_SRCS = engine/charset.c engine/compose.c engine/config.c \
               engine/dict.c engine/engine.c engine/i18n.c engine/learn.c engine/macro.c \

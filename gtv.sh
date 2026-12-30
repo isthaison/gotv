@@ -25,8 +25,30 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 
 PROG='./gtv.sh'
+PROJECT_CONF=project.conf
 VERSION_FILE=VERSION
-version() { cat "$VERSION_FILE" 2>/dev/null || echo 0.8.0; }
+
+# Read single-source metadata from project.conf (KEY=VALUE, no eval/source).
+conf_get() {
+    local key="$1" fallback="${2:-}" val=""
+    if [[ -f "$PROJECT_CONF" ]]; then
+        val=$(sed -n "s/^${key}=//p" "$PROJECT_CONF" | head -n 1 | tr -d '\r')
+    fi
+    printf '%s' "${val:-$fallback}"
+}
+
+PROJECT_VERSION="$(conf_get VERSION "$(cat "$VERSION_FILE" 2>/dev/null || echo 0.8.0)")"
+PROJECT_APP_NAME="$(conf_get APP_NAME 'GoTV')"
+PROJECT_PRODUCT_NAME="$(conf_get PRODUCT_NAME 'GoTV - Vietnamese Input Method')"
+PROJECT_PUBLISHER="$(conf_get PUBLISHER 'Thai Son (isthaison)')"
+PROJECT_AUTHOR="$(conf_get AUTHOR "$PROJECT_PUBLISHER")"
+PROJECT_COPYRIGHT="$(conf_get COPYRIGHT "Copyright (C) 2026 ${PROJECT_AUTHOR}. MIT License")"
+PROJECT_TRADEMARKS="$(conf_get TRADEMARKS 'GoTV / GoTiengViet')"
+PROJECT_LICENSE="$(conf_get LICENSE 'MIT')"
+PROJECT_HOMEPAGE="$(conf_get HOMEPAGE 'https://github.com/isthaison/gotv')"
+PROJECT_REPO="$(conf_get REPO 'isthaison/gotv')"
+
+version() { printf '%s\n' "$PROJECT_VERSION"; }
 
 detect_os() {
     case "$(uname -s | tr '[:upper:]' '[:lower:]')" in
@@ -898,8 +920,8 @@ Architecture: $architecture
 Depends: libglib2.0-0, libgtk-3-0, libgdk-pixbuf-2.0-0, libayatana-appindicator3-1
 Recommends: curl, libnotify-bin
 Suggests: ibus, libibus-1.0-5
-Maintainer: Thai Son (isthaison) <https://github.com/isthaison/gotv>
-Homepage: https://github.com/isthaison/gotv
+Maintainer: $PROJECT_PUBLISHER <$PROJECT_HOMEPAGE>
+Homepage: $PROJECT_HOMEPAGE
 Description: Vietnamese Telex/VNI input method in native C
   Shared C input engine, GTK settings, indicator, spelling and macro support.
   Offline dictionary suggestions, updated from GitHub; no Go runtime is required.
@@ -934,8 +956,8 @@ Version: $version
 Section: utils
 Priority: optional
 Architecture: $architecture
-Maintainer: Thai Son (isthaison) <https://github.com/isthaison/gotv>
-Homepage: https://github.com/isthaison/gotv
+Maintainer: $PROJECT_PUBLISHER <$PROJECT_HOMEPAGE>
+Homepage: $PROJECT_HOMEPAGE
 Description: GoTV native input method adapter for Fcitx5
  Native Fcitx5 addon using the shared GoTV Telex/VNI engine.
 CONTROL
@@ -946,29 +968,157 @@ CONTROL
     echo "Đã đóng gói: $output"
 }
 
+# Sync every platform manifest/header/packaging file from project.conf
+# (single source of truth for version, author, publisher, copyright, license).
+cmd_sync_meta() {
+    local ver pub auth prod copy tm lic url repo csv
+    ver="$(conf_get VERSION "$PROJECT_VERSION")"
+    pub="$(conf_get PUBLISHER "$PROJECT_PUBLISHER")"
+    auth="$(conf_get AUTHOR "$pub")"
+    prod="$(conf_get PRODUCT_NAME "$PROJECT_PRODUCT_NAME")"
+    copy="$(conf_get COPYRIGHT "$PROJECT_COPYRIGHT")"
+    tm="$(conf_get TRADEMARKS "$PROJECT_TRADEMARKS")"
+    lic="$(conf_get LICENSE "$PROJECT_LICENSE")"
+    url="$(conf_get HOMEPAGE "$PROJECT_HOMEPAGE")"
+    repo="$(conf_get REPO "$PROJECT_REPO")"
+    [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "sync-meta: invalid VERSION='$ver' in $PROJECT_CONF" >&2; exit 1; }
+    csv="$(echo "$ver" | tr . ,),0"
+
+    # Escape replacement chars for sed (| delimiter).
+    sed_esc() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
+    local e_pub e_auth e_prod e_copy e_tm e_lic e_url e_repo
+    e_pub="$(sed_esc "$pub")"
+    e_auth="$(sed_esc "$auth")"
+    e_prod="$(sed_esc "$prod")"
+    e_copy="$(sed_esc "$copy")"
+    e_tm="$(sed_esc "$tm")"
+    e_lic="$(sed_esc "$lic")"
+    e_url="$(sed_esc "$url")"
+    e_repo="$(sed_esc "$repo")"
+
+    printf '%s\n' "$ver" > VERSION
+
+    # ── Windows ──────────────────────────────────────────────────────────────
+    sed -i -E "s|#define GTV_VERSION([[:space:]]+)\"[^\"]*\"|#define GTV_VERSION\\1\"$ver\"|" windows/version.h
+    sed -i -E "s|#define GTV_VERSION_STR([[:space:]]+)\"[^\"]*\"|#define GTV_VERSION_STR\\1\"$ver.0\"|" windows/version.h
+    sed -i -E "s|#define GTV_VERSION_CSV([[:space:]]+)[0-9,]+|#define GTV_VERSION_CSV\\1$csv|" windows/version.h
+    sed -i "s|Tags like v[0-9.]*|Tags like v$ver|" windows/version.h
+    sed -i -E "s|#define GTV_PUBLISHER([[:space:]]+)\"[^\"]*\"|#define GTV_PUBLISHER\\1\"$e_pub\"|" windows/version.h
+    sed -i -E "s|#define GTV_PRODUCT_NAME([[:space:]]+)\"[^\"]*\"|#define GTV_PRODUCT_NAME\\1\"$e_prod\"|" windows/version.h
+    sed -i -E "s|#define GTV_COPYRIGHT([[:space:]]+)\"[^\"]*\"|#define GTV_COPYRIGHT\\1\"$e_copy\"|" windows/version.h
+    sed -i -E "s|#define GTV_TRADEMARKS([[:space:]]+)\"[^\"]*\"|#define GTV_TRADEMARKS\\1\"$e_tm\"|" windows/version.h
+    sed -i -E "s|#define GTV_HOMEPAGE([[:space:]]+)\"[^\"]*\"|#define GTV_HOMEPAGE\\1\"$e_url\"|" windows/version.h
+
+    sed -i -E "s|(<assemblyIdentity version=\")[0-9.]+(\")|\\1$ver.0\\2|" windows/app.manifest
+    sed -i "s|<description>[^<]*</description>|<description>${e_prod} (${e_auth})</description>|" windows/app.manifest
+
+    sed -i -E "s|^FILEVERSION[ \t]+[0-9,]+|FILEVERSION     $csv|" windows/resource.rc
+    sed -i -E "s|^PRODUCTVERSION[ \t]+[0-9,]+|PRODUCTVERSION  $csv|" windows/resource.rc
+    sed -i -E "s/(VALUE \"(File|Product)Version\", \")[0-9.]+/\\1$ver.0/" windows/resource.rc
+
+    sed -i "s|#define AppVersion \".*\"|#define AppVersion \"$ver\"|" windows/installer.iss
+    sed -i "s|#define AppVerNum \".*\"|#define AppVerNum \"$ver.0\"|" windows/installer.iss
+    sed -i "s|^VersionInfoCompany=.*|VersionInfoCompany=${e_pub}|" windows/installer.iss
+    sed -i "s|^VersionInfoCopyright=.*|VersionInfoCopyright=${e_copy}|" windows/installer.iss
+    sed -i "s|^VersionInfoProductName=.*|VersionInfoProductName=${e_prod}|" windows/installer.iss
+    sed -i "s|^AppPublisher=.*|AppPublisher=${e_pub}|" windows/installer.iss
+    sed -i "s|^AppPublisherURL=.*|AppPublisherURL=${e_url}|" windows/installer.iss
+    sed -i "s|^AppSupportURL=.*|AppSupportURL=${e_url}/issues|" windows/installer.iss
+    sed -i "s|^AppUpdatesURL=.*|AppUpdatesURL=${e_url}/releases|" windows/installer.iss
+    sed -i "s|^AppReadmeFile=.*|AppReadmeFile=${e_url}#readme|" windows/installer.iss
+    # installer.iss carries Vietnamese shortcut names: keep UTF-8 with BOM.
+    if [ "$(head -c 3 windows/installer.iss)" != "$(printf '\xef\xbb\xbf')" ]; then
+        printf '\xef\xbb\xbf' | cat - windows/installer.iss > windows/installer.iss.new
+        mv windows/installer.iss.new windows/installer.iss
+    fi
+
+    for yf in packaging/winget/template/isthaison.GoTV.locale.*.yaml; do
+        [[ -f "$yf" ]] || continue
+        sed -i "s|^Publisher: .*|Publisher: ${e_pub}|" "$yf"
+        sed -i "s|^PublisherUrl: .*|PublisherUrl: ${e_url}|" "$yf"
+        sed -i "s|^PublisherSupportUrl: .*|PublisherSupportUrl: ${e_url}/issues|" "$yf"
+        sed -i "s|^Author: .*|Author: ${e_auth}|" "$yf"
+        sed -i "s|^Copyright: .*|Copyright: Copyright (c) ${e_auth}|" "$yf"
+        sed -i "s|^CopyrightUrl: .*|CopyrightUrl: ${e_url}/blob/main/LICENSE|" "$yf"
+    done
+
+    # ── Linux ────────────────────────────────────────────────────────────────
+    sed -i "s|<version>[^<]*</version>|<version>$ver</version>|" linux/ibus/gotv.xml
+    sed -i "s|<author>[^<]*</author>|<author>${e_auth}</author>|" linux/ibus/gotv.xml
+    sed -i "s|<license>[^<]*</license>|<license>${e_lic}</license>|" linux/ibus/gotv.xml
+    sed -i "s|<homepage>[^<]*</homepage>|<homepage>${e_url}</homepage>|" linux/ibus/gotv.xml
+
+    sed -i -E "s|(ibus_component_new\\(\"org\\.freedesktop\\.IBus\\.GoTV\",\"GoTV Engine \\(thuần hệ thống\\)\",\")[^\"]+(\",\")[^\"]+(\",\")[^\"]+(\",\")[^\"]+(\")|\\1$ver\\2${e_lic}\\3${e_auth}\\4${e_url}\\5|" linux/ibus/engine.c
+    sed -i -E "s|(\"license\",[[:space:]]+)\"[^\"]*\"|\\1\"${e_lic}\"|" linux/ibus/engine.c
+    sed -i -E "s|(\"author\",[[:space:]]+)\"[^\"]*\"|\\1\"${e_auth}\"|" linux/ibus/engine.c
+
+    sed -i "s|<project_license>[^<]*</project_license>|<project_license>${e_lic}</project_license>|" linux/ibus/gotv.metainfo.xml
+    sed -i "/<developer id=/,/<\/developer>/ s|<name>[^<]*</name>|<name>${e_auth}</name>|" linux/ibus/gotv.metainfo.xml
+
+    sed -i "s|^VERSION ?= .*|VERSION ?= \$(GTV_VERSION)|" Makefile.win
+    sed -i "s|^VERSION ?= .*|VERSION ?= \$(GTV_VERSION)-1|" Makefile
+    sed -i 's/^\([ \t]*\)version=${1:-.*}/\1version=${1:-'"$ver"'-1}/' "$0"
+
+    if [[ -f packaging/rpm/gotv.spec ]]; then
+        sed -i -E "s|^Version:[[:space:]]+.*|Version:        $ver|" packaging/rpm/gotv.spec
+        sed -i -E "s|^Release:[[:space:]]+.*|Release:        1%{?dist}|" packaging/rpm/gotv.spec
+        sed -i -E "s|^License:[[:space:]]+.*|License:        ${e_lic}|" packaging/rpm/gotv.spec
+        sed -i -E "s|^URL:[[:space:]]+.*|URL:            ${e_url}|" packaging/rpm/gotv.spec
+    fi
+    for pkgb in packaging/aur/gotv-bin/PKGBUILD packaging/aur/gotv-fcitx5-bin/PKGBUILD; do
+        [[ -f "$pkgb" ]] && sed -i "s|^# Maintainer: .*|# Maintainer: ${e_pub} <${e_url}>|" "$pkgb"
+    done
+
+    # ── macOS ────────────────────────────────────────────────────────────────
+    sed -i "/CFBundleShortVersionString/,+1 s|<string>[^<]*</string>|<string>$ver</string>|" macos/Info.plist
+    sed -i "/CFBundleVersion/,+1 s|<string>[^<]*</string>|<string>$ver</string>|" macos/Info.plist
+    sed -i "/NSHumanReadableCopyright/,+1 s|<string>[^<]*</string>|<string>Copyright © 2026 ${e_auth} (${e_lic})</string>|" macos/Info.plist
+    sed -i "s|ver = @\"[^\"]*\"|ver = @\"$ver\"|" macos/GoTVInputController.m
+
+    # ── CI / Data / Web / Site ───────────────────────────────────────────────
+    sed -i 's/\[ -n "\$VER" \] || VER="[^"]*"/[ -n "$VER" ] || VER="'"$ver"'"/' .github/workflows/build-windows.yml
+    for dfile in data/dict-*.txt; do
+        [[ -f "$dfile" ]] && sed -i "s|^# dict-tag: v.*|# dict-tag: v$ver|" "$dfile"
+    done
+    if [[ -f site/index.html ]]; then
+        sed -i "s|\"softwareVersion\": \"[^\"]*\"|\"softwareVersion\": \"$ver\"|" site/index.html
+        sed -i -E "s|>v[0-9]+\.[0-9]+\.[0-9]+<|>v$ver<|g" site/index.html
+        sed -i -E "s|\(v[0-9]+\.[0-9]+\.[0-9]+\)|(v$ver)|g" site/index.html
+    fi
+    if [[ -f web/package.json ]]; then
+        sed -i "s|\"version\": \"[^\"]*\"|\"version\": \"$ver\"|" web/package.json
+    fi
+    if [[ -f web/package-lock.json ]]; then
+        sed -i '1,15 s|"version": "[^"]*"|"version": "'"$ver"'"|' web/package-lock.json
+    fi
+    if [[ -f web/src/version.ts ]]; then
+        printf "export const APP_VERSION = '%s';\n" "$ver" > web/src/version.ts
+    fi
+    if [[ -f web/scripts/prerender.js ]]; then
+        sed -i "s|\"softwareVersion\": \"[^\"]*\"|\"softwareVersion\": \"$ver\"|" web/scripts/prerender.js
+    fi
+    if [[ -f web/src/components/Navbar.tsx ]]; then
+        sed -i -E "s|>v[0-9]+\.[0-9]+\.[0-9]+<|>v$ver<|g" web/src/components/Navbar.tsx
+    fi
+    if [[ -f web/src/pages/HomePage.tsx ]]; then
+        sed -i -E "s|\(v[0-9]+\.[0-9]+\.[0-9]+\)|(v$ver)|g" web/src/pages/HomePage.tsx
+    fi
+
+    echo "--- synced all platforms from $PROJECT_CONF (version=$ver, publisher=$pub, license=$lic) ---"
+}
+
 # Single writer for every place that carries the release version, so a
 # release can no longer ship with half-bumped files. Idempotent.
 cmd_bump() {
     local ver="${1:?Usage: $PROG bump X.Y.Z [\"release notes\"]}"
     [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bump: version must be X.Y.Z, got '$ver'" >&2; exit 1; }
     local notes="${2:-Phát hành $ver.}"
-    local today csv old
+    local today old
     today=$(date +%F)
-    csv="$(echo "$ver" | tr . ,),0"    # 0,7,0,0 for VERSIONINFO
-    old=$(sed -n -E 's/^#define GTV_VERSION[[:space:]]+"([^"]*)".*/\1/p' windows/version.h)
-    [[ -n "$old" ]] || { echo "bump: cannot read current version from windows/version.h" >&2; exit 1; }
+    old="$(conf_get VERSION "$PROJECT_VERSION")"
+    [[ -n "$old" ]] || { echo "bump: cannot read current version from $PROJECT_CONF" >&2; exit 1; }
 
-    printf '%s\n' "$ver" > VERSION
-    sed -i -E "s/#define GTV_VERSION([[:space:]]+)\"[^\"]*\"/#define GTV_VERSION\\1\"$ver\"/" windows/version.h
-    sed -i -E "s/#define GTV_VERSION_STR([[:space:]]+)\"[^\"]*\"/#define GTV_VERSION_STR\\1\"$ver.0\"/" windows/version.h
-    sed -i -E "s/#define GTV_VERSION_CSV([[:space:]]+)[0-9,]+/#define GTV_VERSION_CSV\\1$csv/" windows/version.h
-    sed -i "s/Tags like v[0-9.]*/Tags like v$ver/" windows/version.h
-    sed -i -E "s/(<assemblyIdentity version=\")[0-9.]+(\")/\\1$ver.0\\2/" windows/app.manifest
-    sed -i -E "s/^FILEVERSION[ \t]+[0-9,]+/FILEVERSION     $csv/" windows/resource.rc
-    sed -i -E "s/^PRODUCTVERSION[ \t]+[0-9,]+/PRODUCTVERSION  $csv/" windows/resource.rc
-    sed -i -E "s/(VALUE \"(File|Product)Version\", \")[0-9.]+/\\1$ver.0/" windows/resource.rc
-    sed -i "s|<version>[^<]*</version>|<version>$ver</version>|" linux/ibus/gotv.xml
-    sed -i 's/"[0-9][0-9.]*","GPL"/"'"$ver"'","GPL"/' linux/ibus/engine.c
+    sed -i "s|^VERSION=.*|VERSION=$ver|" "$PROJECT_CONF"
 
     if grep -q "<release version=\"$ver\"" linux/ibus/gotv.metainfo.xml; then
         echo "(metainfo already has $ver, keeping existing entry)"
@@ -989,52 +1139,7 @@ cmd_bump() {
         mv linux/ibus/gotv.metainfo.xml.new linux/ibus/gotv.metainfo.xml
     fi
 
-    sed -i "s/^VERSION ?= .*/VERSION ?= \$(GTV_VERSION)/" Makefile.win
-    sed -i "s/^VERSION ?= .*/VERSION ?= \$(GTV_VERSION)-1/" Makefile
-    sed -i 's/^\([ \t]*\)version=${1:-.*}/\1version=${1:-'"$ver"'-1}/' "$0"
-    sed -i "s/#define AppVersion \".*\"/#define AppVersion \"$ver\"/" windows/installer.iss
-    sed -i "s/#define AppVerNum \".*\"/#define AppVerNum \"$ver.0\"/" windows/installer.iss
-    sed -i "/CFBundleShortVersionString/,+1 s|<string>[^<]*</string>|<string>$ver</string>|" macos/Info.plist
-    sed -i "/CFBundleVersion/,+1 s|<string>[^<]*</string>|<string>$ver</string>|" macos/Info.plist
-    sed -i "s/ver = @\"[^\"]*\"/ver = @\"$ver\"/" macos/GoTVInputController.m
-    # installer.iss carries Vietnamese shortcut names: keep UTF-8 with BOM.
-    if [ "$(head -c 3 windows/installer.iss)" != "$(printf '\xef\xbb\xbf')" ]; then
-        printf '\xef\xbb\xbf' | cat - windows/installer.iss > windows/installer.iss.new
-        mv windows/installer.iss.new windows/installer.iss
-        echo "(restored UTF-8 BOM in windows/installer.iss)"
-    fi
-    sed -i 's/\[ -n "\$VER" \] || VER="[^"]*"/[ -n "$VER" ] || VER="'"$ver"'"/' .github/workflows/build-windows.yml
-    for dfile in data/dict-*.txt; do
-        [[ -f "$dfile" ]] && sed -i "s/^# dict-tag: v.*/# dict-tag: v$ver/" "$dfile"
-    done
-    if [[ -f site/index.html ]]; then
-        sed -i "s/\"softwareVersion\": \"[^\"]*\"/\"softwareVersion\": \"$ver\"/" site/index.html
-        sed -i -E "s/>v[0-9]+\.[0-9]+\.[0-9]+</>v$ver</g" site/index.html
-        sed -i -E "s/\(v[0-9]+\.[0-9]+\.[0-9]+\)/(v$ver)/g" site/index.html
-    fi
-    if [[ -f web/package.json ]]; then
-        sed -i "s/\"version\": \"[^\"]*\"/\"version\": \"$ver\"/" web/package.json
-    fi
-    if [[ -f web/package-lock.json ]]; then
-        sed -i '1,15 s/"version": "[^"]*"/"version": "'"$ver"'"/' web/package-lock.json
-    fi
-    if [[ -f web/src/version.ts ]]; then
-        printf "export const APP_VERSION = '%s';\n" "$ver" > web/src/version.ts
-    fi
-    if [[ -f web/scripts/prerender.js ]]; then
-        sed -i "s/\"softwareVersion\": \"[^\"]*\"/\"softwareVersion\": \"$ver\"/" web/scripts/prerender.js
-    fi
-    if [[ -f web/src/components/Navbar.tsx ]]; then
-        sed -i -E "s/>v[0-9]+\.[0-9]+\.[0-9]+</>v$ver</g" web/src/components/Navbar.tsx
-    fi
-    if [[ -f web/src/pages/HomePage.tsx ]]; then
-        sed -i -E "s/\(v[0-9]+\.[0-9]+\.[0-9]+\)/(v$ver)/g" web/src/pages/HomePage.tsx
-    fi
-    # RPM spec cho COPR: Version phải khớp tag, nếu không COPR build sai bản.
-    if [[ -f packaging/rpm/gotv.spec ]]; then
-        sed -i -E "s/^Version:[[:space:]]+.*/Version:        $ver/" packaging/rpm/gotv.spec
-        sed -i -E "s/^Release:[[:space:]]+.*/Release:        1%{?dist}/" packaging/rpm/gotv.spec
-    fi
+    cmd_sync_meta
 
     echo "--- bumped $old -> $ver ---"
     echo "--- leftover $old refs (history/tests/examples are fine) ---"
@@ -1055,8 +1160,9 @@ case "$command" in
     uninstall) cmd_uninstall ;;
     uninstall-fcitx5) cmd_uninstall_fcitx5_linux ;;
     package) shift; cmd_package "${1:-}" ;;
+    sync-meta) cmd_sync_meta ;;
     bump)    shift; cmd_bump "${1:?Usage: $PROG bump X.Y.Z [\"notes\"]}" "${2:-}" ;;
     doctor)  cmd_doctor ;;
     help|--help|-h) cmd_help ;;
-    *) echo "Unknown command '$command'. Usage: $PROG <build|test|vet|clean|install|install-fcitx5|uninstall|uninstall-fcitx5|package|bump|doctor|help>" >&2; exit 1 ;;
+    *) echo "Unknown command '$command'. Usage: $PROG <build|test|vet|clean|install|install-fcitx5|uninstall|uninstall-fcitx5|package|sync-meta|bump|doctor|help>" >&2; exit 1 ;;
 esac
