@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.51" date="2026-12-30">
+      <description>
+        <p>Windows: bo gia lap Ctrl+V (SendInput) sau khi xac nhan day la nguyen nhan gay canh bao Symantec WS.Reputation.1 tren v0.9.50; giu che do chep GIF vao Clipboard va tai goi GIF Dev qua WinHTTP (sach nhu v0.9.49).</p>
+      </description>
+    </release>
     <release version="0.9.50" date="2026-12-30">
       <description>
         <p>Windows: bat lai tu dong dan Ctrl+V (SendInput) sau khi chon anh GIF de kiem chung voi Symantec.</p>
