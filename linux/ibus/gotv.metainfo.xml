@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.54" date="2026-12-30">
+      <description>
+        <p>fix(windows): open release updates in browser instead of silent %TEMP% download/install</p>
+      </description>
+    </release>
     <release version="0.9.53" date="2026-12-30">
       <description>
         <p>macOS: dang ky dung InputMethodKit/TIS (vn.gotv.inputmethod.GoTV), giu BundleIsRelocatable=NO trong .pkg, bo .dSYM va ky ad-hoc chuan (PR #6 tu @zcmgyu).</p>
