@@ -4,8 +4,8 @@
   <description>GoTV - Gõ Telex/VNI thuần hệ thống (không lib ngoài)</description>
   <exec>/usr/libexec/ibus-engine-gotv --ibus</exec>
   <version>0.9.54</version>
-  <author>GoTV Project</author>
-  <license>GPL</license>
+  <author>Thai Son (isthaison)</author>
+  <license>MIT</license>
   <homepage>https://github.com/isthaison/gotv</homepage>
   <textdomain>gotv</textdomain>
   <engines>

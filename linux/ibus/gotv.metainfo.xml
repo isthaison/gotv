@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.isthaison.gotv</id>
   <metadata_license>FSFAP</metadata_license>
-  <project_license>GPL-3.0-or-later</project_license>
+  <project_license>MIT</project_license>
   <name>GoTV</name>
   <summary>Bộ gõ tiếng Việt Telex/VNI thuần hệ thống</summary>
   <description>
@@ -11,7 +11,7 @@
     </p>
   </description>
   <developer id="io.github.isthaison">
-    <name>GoTV Project</name>
+    <name>Thai Son (isthaison)</name>
   </developer>
   <launchable type="desktop-id">gotv.desktop</launchable>
   <provides>

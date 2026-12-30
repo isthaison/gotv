@@ -11,7 +11,7 @@
 
 #define GTV_PUBLISHER        "Thai Son (isthaison)"
 #define GTV_PRODUCT_NAME     "GoTV - Vietnamese Input Method"
-#define GTV_COPYRIGHT        "Copyright (C) 2026 Thai Son (isthaison). GPL-3.0"
+#define GTV_COPYRIGHT        "Copyright (C) 2026 Thai Son (isthaison). MIT License"
 #define GTV_TRADEMARKS       "GoTV / GoTiengViet"
 #define GTV_HOMEPAGE         "https://github.com/isthaison/gotv"
 

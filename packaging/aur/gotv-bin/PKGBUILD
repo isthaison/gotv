@@ -1,4 +1,4 @@
-# Maintainer: GoTV contributors <https://github.com/isthaison/gotv>
+# Maintainer: Thai Son (isthaison) <https://github.com/isthaison/gotv>
 # Bản nhị phân dựng sẵn từ GitHub Releases (không cần biên dịch).
 pkgname=gotv-bin
 pkgver=0.9.34

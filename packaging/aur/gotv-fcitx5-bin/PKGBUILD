@@ -1,4 +1,4 @@
-# Maintainer: GoTV contributors <https://github.com/isthaison/gotv>
+# Maintainer: Thai Son (isthaison) <https://github.com/isthaison/gotv>
 # Adapter Fcitx5 dựng sẵn. Gói .deb đặt addon trong /usr/lib/x86_64-linux-gnu,
 # cần chuyển sang /usr/lib/fcitx5 để Fcitx5 trên Arch nhận diện.
 pkgname=gotv-fcitx5-bin
