@@ -258,20 +258,14 @@ static void on_delete(HWND hwnd) {
     }
 }
 
-static void on_pick_gif(HWND hwnd) {
-    WCHAR file_buf[MAX_PATH] = {0};
-    OPENFILENAMEW ofn;
-    memset(&ofn, 0, sizeof(ofn));
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = hwnd;
-    ofn.lpstrFilter = L"Animated GIF (*.gif)\0*.gif\0All Files (*.*)\0*.*\0";
-    ofn.lpstrFile = file_buf;
-    ofn.nMaxFile = MAX_PATH;
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&ofn)) return;
+static gboolean import_one_gif_file(const gchar *src_u8, gboolean use_current_key,
+                                    gchar **out_last_key, gchar **out_last_base) {
+    if (!src_u8 || !*src_u8) return FALSE;
+    gchar *lower = g_ascii_strdown(src_u8, -1);
+    gboolean is_gif = g_str_has_suffix(lower, ".gif");
+    g_free(lower);
+    if (!is_gif) return FALSE;
 
-    gchar *src_u8 = g_utf16_to_utf8((const gunichar2 *)file_buf, -1, NULL, NULL, NULL);
-    if (!src_u8) return;
     gchar *base = g_path_get_basename(src_u8);
     gchar *gif_dir = gtv_gif_dir();
     g_mkdir_with_parents(gif_dir, 0755);
@@ -284,26 +278,133 @@ static void on_pick_gif(HWND hwnd) {
         g_free(bytes);
     }
 
-    set_edit_text(s_hwndVal, base);
-    gchar *cur_key = get_edit_text(s_hwndKey, 256);
-    g_strstrip(cur_key);
-    if (!*cur_key) {
+    gchar *key = NULL;
+    if (use_current_key) {
+        gchar *cur_key = get_edit_text(s_hwndKey, 256);
+        g_strstrip(cur_key);
+        if (*cur_key) key = cur_key;
+        else g_free(cur_key);
+    }
+    if (!key) {
         gsize blen = strlen(base);
         gchar *stem = (blen > 4) ? g_strndup(base, blen - 4) : g_strdup(base);
         for (gchar *c = stem; *c; c++) {
             if (g_ascii_isspace((guchar)*c) || *c == '=') *c = '_';
         }
-        gchar *suggested = g_strdup_printf("::%s", stem);
-        set_edit_text(s_hwndKey, suggested);
-        g_free(suggested);
+        key = g_strdup_printf("::%s", stem);
         g_free(stem);
     }
-    g_free(cur_key);
+
+    gboolean ok = gtv_gif_set(key, base);
+    if (ok) {
+        if (out_last_key) { g_free(*out_last_key); *out_last_key = g_strdup(key); }
+        if (out_last_base) { g_free(*out_last_base); *out_last_base = g_strdup(base); }
+    }
+    g_free(key);
     g_free(dst_u8);
     g_free(gif_dir);
     g_free(base);
-    g_free(src_u8);
-    on_save(hwnd);
+    return ok;
+}
+
+static void finish_gif_import(HWND hwnd, guint added, const gchar *last_key, const gchar *last_base) {
+    if (added == 0) return;
+    GError *err = NULL;
+    if (!gtv_gif_save(&err)) {
+        gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                          err ? err->message : gtv_i18n("Không lưu được bảng GIF.", "Failed to save GIF table."),
+                          GTV_UI_TOAST_ERROR, 3000);
+        g_clear_error(&err);
+        return;
+    }
+    clear_gif_thumbs();
+    if (last_key) set_edit_text(s_hwndKey, last_key);
+    if (last_base) set_edit_text(s_hwndVal, last_base);
+    gchar *msg = g_strdup_printf(gtv_i18n("Đã thêm %u ảnh GIF.", "Added %u GIF(s)."), added);
+    gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST, msg, GTV_UI_TOAST_SUCCESS, 2400);
+    g_free(msg);
+    InvalidateRect(hwnd, NULL, FALSE);
+}
+
+static void on_pick_gif(HWND hwnd) {
+    WCHAR *file_buf = g_new0(WCHAR, 8192);
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFilter = L"Animated GIF (*.gif)\0*.gif\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFile = file_buf;
+    ofn.nMaxFile = 8192;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+              | OFN_ALLOWMULTISELECT | OFN_EXPLORER;
+    if (!GetOpenFileNameW(&ofn)) {
+        g_free(file_buf);
+        return;
+    }
+
+    guint added = 0;
+    gchar *last_key = NULL, *last_base = NULL;
+    WCHAR *p = file_buf;
+    size_t first_len = wcslen(p);
+    if (p[first_len + 1] == L'\0') {
+        /* Single file selected */
+        gchar *src_u8 = g_utf16_to_utf8((const gunichar2 *)p, -1, NULL, NULL, NULL);
+        if (import_one_gif_file(src_u8, TRUE, &last_key, &last_base)) added++;
+        g_free(src_u8);
+    } else {
+        /* Multiple files selected: first string is directory, followed by filenames */
+        gchar *dir_u8 = g_utf16_to_utf8((const gunichar2 *)p, -1, NULL, NULL, NULL);
+        p += first_len + 1;
+        while (*p) {
+            gchar *name_u8 = g_utf16_to_utf8((const gunichar2 *)p, -1, NULL, NULL, NULL);
+            if (dir_u8 && name_u8) {
+                gchar *full_u8 = g_build_filename(dir_u8, name_u8, NULL);
+                if (import_one_gif_file(full_u8, FALSE, &last_key, &last_base)) added++;
+                g_free(full_u8);
+            }
+            g_free(name_u8);
+            p += wcslen(p) + 1;
+        }
+        g_free(dir_u8);
+    }
+    g_free(file_buf);
+    finish_gif_import(hwnd, added, last_key, last_base);
+    g_free(last_key);
+    g_free(last_base);
+}
+
+static void layout_edits(HWND hwnd, int cw, int ch);
+
+static void on_drop_gif_files(HWND hwnd, HDROP hDrop) {
+    UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, NULL, 0);
+    guint added = 0;
+    gchar *last_key = NULL, *last_base = NULL;
+    for (UINT i = 0; i < count; i++) {
+        WCHAR path[MAX_PATH] = {0};
+        if (DragQueryFileW(hDrop, i, path, MAX_PATH) > 0) {
+            gchar *src_u8 = g_utf16_to_utf8((const gunichar2 *)path, -1, NULL, NULL, NULL);
+            if (import_one_gif_file(src_u8, FALSE, &last_key, &last_base)) added++;
+            g_free(src_u8);
+        }
+    }
+    DragFinish(hDrop);
+    if (added > 0) {
+        if (s_dataTab != DATA_TAB_GIF) {
+            s_dataTab = DATA_TAB_GIF;
+            gtv_ui_list_reset(&s_list);
+            RECT cr;
+            GetClientRect(hwnd, &cr);
+            layout_edits(hwnd, cr.right, cr.bottom);
+        }
+        finish_gif_import(hwnd, added, last_key, last_base);
+    } else {
+        gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                          gtv_i18n("Chỉ hỗ trợ kéo thả file .gif.", "Only .gif files are supported."),
+                          GTV_UI_TOAST_INFO, 2200);
+        InvalidateRect(hwnd, NULL, FALSE);
+    }
+    g_free(last_key);
+    g_free(last_base);
 }
 
 static void on_folder(void) {
@@ -328,7 +429,8 @@ static void layout_edits(HWND hwnd, int cw, int ch) {
     int row2_y = ch - dsc(110, dpi);
     int row1_y = row2_y - dsc(32, dpi);
     int ed_x = pad + lbl_w;
-    int ed_w = cw - pad - ed_x;
+    int preview_reserve = (s_dataTab == DATA_TAB_GIF) ? dsc(72, dpi) : 0;
+    int ed_w = cw - pad - ed_x - preview_reserve;
     if (ed_w < dsc(120, dpi)) ed_w = dsc(120, dpi);
     if (s_hwndKey) MoveWindow(s_hwndKey, ed_x, row1_y, ed_w, ed_h, TRUE);
     if (s_hwndVal) MoveWindow(s_hwndVal, ed_x, row2_y, ed_w, ed_h, TRUE);
@@ -462,26 +564,47 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
                                                     : gtv_i18n("Nội dung:", "Expansion:"),
                         &lv, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
+    /* Larger preview box on GIF tab next to edit fields */
+    if (s_dataTab == DATA_TAB_GIF) {
+        int pv_sz = dsc(58, dpi);
+        int pv_x = cw - pad - pv_sz;
+        int pv_y = row1_y;
+        gtv_ui_fill_round_rect(g, (REAL)pv_x, (REAL)pv_y, (REAL)pv_sz, (REAL)pv_sz,
+                               (REAL)dsc(6, dpi), pal->card, pal->card_border);
+        gchar *cur_val = get_edit_text(s_hwndVal, 1024);
+        g_strstrip(cur_val);
+        GpImage *pv_img = (*cur_val) ? get_gif_thumb(cur_val) : NULL;
+        if (pv_img) {
+            GdipDrawImageRectI(g, pv_img, pv_x + 3, pv_y + 3, pv_sz - 6, pv_sz - 6);
+        } else {
+            RECT pr = { pv_x, pv_y, pv_x + pv_sz, pv_y + pv_sz };
+            gtv_ui_draw_text_u8(mem, "GIF", &pr, pal->text_muted, f_sub, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
+        g_free(cur_val);
+    }
+
     /* Action buttons */
     int btn_y = ch - dsc(74, dpi);
     int btn_h = dsc(30, dpi);
-    int bw1 = dsc(84, dpi), bw2 = dsc(76, dpi), bw3 = dsc(116, dpi), bw4 = dsc(80, dpi);
-    int bw_pick = dsc(104, dpi);
-    int gap = dsc(8, dpi);
+    int bw1 = dsc(64, dpi), bw2 = dsc(62, dpi), bw3 = dsc(104, dpi), bw4 = dsc(66, dpi);
+    int bw_pick = dsc(92, dpi);
+    int gap = dsc(6, dpi);
     int bx = pad;
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw1, btn_y + btn_h }, gtv_i18n("Lưu", "Save"), HIT_DATA_SAVE, TRUE, TRUE, f_btn, dpi);
     bx += bw1 + gap;
     if (s_dataTab == DATA_TAB_GIF) {
-        int bw_dl = dsc(112, dpi);
+        int bw_dl = dsc(98, dpi);
         d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw_pick, btn_y + btn_h },
-                 gtv_i18n("Chọn GIF...", "Add GIF..."), HIT_DATA_PICK_GIF, FALSE, TRUE, f_btn, dpi);
+                 gtv_i18n("Thêm GIF...", "Add GIFs..."), HIT_DATA_PICK_GIF, FALSE, TRUE, f_btn, dpi);
         bx += bw_pick + gap;
         gboolean busy = gtv_gif_pack_downloading();
         d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw_dl, btn_y + btn_h },
-                 busy ? gtv_i18n("Đang tải...", "Downloading...")
-                      : gtv_i18n("Tải GIF Dev", "Get Dev GIFs"),
+                 busy ? gtv_i18n("Đang tải...", "Loading...")
+                      : gtv_i18n("Tải GIF Dev", "Dev GIFs"),
                  HIT_DATA_DL_GIF, FALSE, !busy, f_btn, dpi);
         bx += bw_dl + gap;
+        d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw3, btn_y + btn_h }, gtv_i18n("Mở thư mục", "Open folder"), HIT_DATA_FOLDER, FALSE, TRUE, f_btn, dpi);
+        bx += bw3 + gap;
         d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
     } else {
         d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
@@ -496,10 +619,10 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     } else if (s_dataTab == DATA_TAB_GIF) {
         gtv_ui_draw_text_u8(mem,
                             (data_tab_count() == 0)
-                                ? gtv_i18n("Chưa có GIF nào. Bấm \"Tải GIF Dev\" để tải bộ GIF từ GitHub, hoặc \"Chọn GIF...\" để thêm file của bạn.",
-                                           "No GIFs yet. Click \"Get Dev GIFs\" to download the pack from GitHub, or \"Add GIF...\" to add your own.")
-                                : gtv_i18n("Gõ ::tên (vd ::lgtm, ::shipit) rồi nhấn Tab để chép ảnh GIF, sau đó nhấn Ctrl+V để dán.",
-                                           "Type ::name (e.g. ::lgtm, ::shipit), press Tab to copy the GIF, then Ctrl+V to paste."),
+                                ? gtv_i18n("Kéo thả file .gif vào đây, bấm \"Thêm GIF...\" (chọn nhiều file), hoặc \"Tải GIF Dev\".",
+                                           "Drag & drop .gif files here, click \"Add GIFs...\" (multi-select), or \"Dev GIFs\".")
+                                : gtv_i18n("Kéo thả thêm .gif vào đây hoặc gõ ::tên (vd ::lgtm) + Tab → Ctrl+V để dán.",
+                                           "Drag & drop more .gif files here or type ::name (e.g. ::lgtm) + Tab → Ctrl+V."),
                             &note_rc, pal->text_muted, f_sub, DT_LEFT | DT_WORDBREAK);
     } else {
         gtv_ui_draw_text_u8(mem, gtv_i18n("Thay đổi lưu vào file riêng của bạn. App đang mở phải khởi động lại mới nhận bảng mới.",
@@ -551,8 +674,12 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             SendMessageW(s_hwndVal, WM_SETFONT, (WPARAM)s_hEditFont, TRUE);
             SendMessageW(s_hwndKey, EM_LIMITTEXT, 255, 0);
             SendMessageW(s_hwndVal, EM_LIMITTEXT, 1023, 0);
+            DragAcceptFiles(hwnd, TRUE);
             return 0;
         }
+        case WM_DROPFILES:
+            on_drop_gif_files(hwnd, (HDROP)wParam);
+            return 0;
         case WM_GTV_THEME_CHANGED:
             data_apply_theme(hwnd);
             return 0;
@@ -661,6 +788,9 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                     gtv_ui_list_reset(&s_list);
                     set_edit_text(s_hwndKey, "");
                     set_edit_text(s_hwndVal, "");
+                    RECT cr;
+                    GetClientRect(hwnd, &cr);
+                    layout_edits(hwnd, cr.right, cr.bottom);
                     InvalidateRect(hwnd, NULL, FALSE);
                 }
             } else if (hid == HIT_DATA_SAVE) {

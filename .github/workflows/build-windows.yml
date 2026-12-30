@@ -252,6 +252,21 @@ jobs:
           - **Symantec False Positive Submit:** https://symsubmit.symantec.com/
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      # ── Package Dev GIF Pack (released separately from setup.exe) ──
+      - name: Package Dev GIF Pack
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD "gif-pack-stage"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "gifs") | Out-Null
+          Copy-Item "data\gifs.txt" $stage -Force
+          Copy-Item "data\gifs\*.gif" (Join-Path $stage "gifs") -Force
+          $zip = "gotv-gifs-pack.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
+          Remove-Item $stage -Recurse -Force
+          Get-Item $zip | Select-Object Name,Length
+
       # ── Artifact Uploads ───────────────────────────────────────────
       - name: Upload Store installer
         if: github.event_name != 'pull_request' && vars.STORE_SIGNING_ENABLED == 'true'
@@ -265,7 +280,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gotv-windows-setup
-          path: gotv-*-x64-setup.exe
+          path: |
+            gotv-*-x64-setup.exe
+            gotv-gifs-pack.zip
           if-no-files-found: error
 
       # ── Release (on Tag) ──────────────────────────────────────────
@@ -275,6 +292,8 @@ jobs:
         with:
           files: |
             gotv-*-x64-setup.exe
+            gotv-gifs-pack.zip
+            data/gifs.txt
             data/dict-*.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
