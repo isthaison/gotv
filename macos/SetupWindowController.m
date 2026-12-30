@@ -322,17 +322,21 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSTextField *valLabel;
     NSTextField *keyField;
     NSTextField *valField;
+    NSImageView *gifPreview;
     NSButton *btnAdd;
+    NSButton *btnPickGif;
     NSButton *btnRemove;
     NSButton *btnFolder;
-    BOOL emoji;
+    NSInteger tab; /* 0 = Macro, 1 = Emoji, 2 = GIF */
 }
 + (instancetype)shared;
 - (void)show;
 - (void)refresh;
 - (void)applyLanguage;
+- (void)updateGifPreview:(const gchar *)val;
 - (IBAction)typeChanged:(id)sender;
 - (IBAction)addOrUpdate:(id)sender;
+- (IBAction)pickGifFiles:(id)sender;
 - (IBAction)removeSelected:(id)sender;
 - (IBAction)openFolder:(id)sender;
 - (BOOL)saveTables;
@@ -348,21 +352,34 @@ extern void GoTVCheckForUpdates(BOOL manual);
 
 - (void)applyLanguage {
     if (!window) return;
-    [window setTitle:[NSString stringWithUTF8String:gtv_i18n("GoTV — Bảng gõ tắt & Emoji", "GoTV — Shortcuts & Emoji")]];
+    [window setTitle:[NSString stringWithUTF8String:gtv_i18n("GoTV — Bảng gõ tắt, Emoji & GIF", "GoTV — Shortcuts, Emoji & GIF")]];
     NSInteger sel = [typePop indexOfSelectedItem];
+    if (sel < 0) sel = tab;
     [typePop removeAllItems];
     [typePop addItemsWithTitles:[NSArray arrayWithObjects:
         [NSString stringWithUTF8String:gtv_i18n("Macro (gõ tắt)", "Macro (shortcuts)")],
-        @"Emoji", nil]];
+        @"Emoji", @"GIF (Dev)", nil]];
     if (sel >= 0 && sel < [typePop numberOfItems]) {
         [typePop selectItemAtIndex:sel];
     }
-    [noteLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n("Bấm Tab khi gõ để bung từ viết tắt / emoji.", "Press Tab while typing to expand shortcut / emoji.")]];
+    BOOL isGif = (tab == 2);
+    [noteLabel setStringValue:[NSString stringWithUTF8String:isGif
+        ? gtv_i18n("Gõ ::tên + Tab để tự động dán ảnh GIF.", "Type ::name + Tab to auto-paste a GIF.")
+        : gtv_i18n("Bấm Tab khi gõ để bung từ viết tắt / emoji.", "Press Tab while typing to expand shortcut / emoji.")]];
     [[colKey headerCell] setStringValue:[NSString stringWithUTF8String:gtv_i18n("Từ gõ", "Shortcut")]];
-    [[colVal headerCell] setStringValue:[NSString stringWithUTF8String:gtv_i18n("Nội dung thay thế", "Replacement")]];
+    [[colVal headerCell] setStringValue:[NSString stringWithUTF8String:isGif
+        ? gtv_i18n("Ảnh GIF", "GIF file")
+        : gtv_i18n("Nội dung thay thế", "Replacement")]];
     [keyLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n("Từ gõ:", "Shortcut:")]];
-    [valLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n("Nội dung:", "Content:")]];
-    [btnAdd setTitle:[NSString stringWithUTF8String:gtv_i18n("Thêm / Sửa", "Add / Update")]];
+    [valLabel setStringValue:[NSString stringWithUTF8String:isGif
+        ? gtv_i18n("File GIF:", "GIF file:")
+        : gtv_i18n("Nội dung:", "Content:")]];
+    [btnAdd setTitle:[NSString stringWithUTF8String:gtv_i18n("Lưu", "Save")]];
+    [btnPickGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Thêm GIF...", "Add GIFs...")]];
+    [btnPickGif setHidden:!isGif];
+    [gifPreview setHidden:!isGif];
+    [keyField setFrame:NSMakeRect(78, 86, isGif ? 320 : 390, 26)];
+    [valField setFrame:NSMakeRect(78, 54, isGif ? 320 : 390, 26)];
     [btnRemove setTitle:[NSString stringWithUTF8String:gtv_i18n("Xóa chọn", "Delete")]];
     [btnFolder setTitle:[NSString stringWithUTF8String:gtv_i18n("Mở thư mục", "Open folder")]];
 }
@@ -418,7 +435,15 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [view addSubview:valField];
         [valField release];
 
-        btnAdd = [[[NSButton alloc] initWithFrame:NSMakeRect(12, 12, 110, 30)] autorelease];
+        gifPreview = [[NSImageView alloc] initWithFrame:NSMakeRect(408, 54, 60, 58)];
+        [gifPreview setImageScaling:NSImageScaleProportionallyUpOrDown];
+        [gifPreview setImageFrameStyle:NSImageFrameGrayBezel];
+        [gifPreview setAnimates:YES];
+        [gifPreview setHidden:YES];
+        [view addSubview:gifPreview];
+        [gifPreview release];
+
+        btnAdd = [[[NSButton alloc] initWithFrame:NSMakeRect(12, 12, 76, 30)] autorelease];
         [btnAdd setButtonType:NSMomentaryPushInButton];
         [btnAdd setBezelStyle:NSRoundedBezelStyle];
         if ([btnAdd respondsToSelector:@selector(setBezelColor:)]) {
@@ -428,14 +453,22 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [btnAdd setAction:@selector(addOrUpdate:)];
         [view addSubview:btnAdd];
 
-        btnRemove = [[[NSButton alloc] initWithFrame:NSMakeRect(130, 12, 90, 30)] autorelease];
+        btnPickGif = [[[NSButton alloc] initWithFrame:NSMakeRect(94, 12, 102, 30)] autorelease];
+        [btnPickGif setButtonType:NSMomentaryPushInButton];
+        [btnPickGif setBezelStyle:NSRoundedBezelStyle];
+        [btnPickGif setTarget:self];
+        [btnPickGif setAction:@selector(pickGifFiles:)];
+        [btnPickGif setHidden:YES];
+        [view addSubview:btnPickGif];
+
+        btnRemove = [[[NSButton alloc] initWithFrame:NSMakeRect(202, 12, 86, 30)] autorelease];
         [btnRemove setButtonType:NSMomentaryPushInButton];
         [btnRemove setBezelStyle:NSRoundedBezelStyle];
         [btnRemove setTarget:self];
         [btnRemove setAction:@selector(removeSelected:)];
         [view addSubview:btnRemove];
 
-        btnFolder = [[[NSButton alloc] initWithFrame:NSMakeRect(228, 12, 120, 30)] autorelease];
+        btnFolder = [[[NSButton alloc] initWithFrame:NSMakeRect(294, 12, 114, 30)] autorelease];
         [btnFolder setButtonType:NSMomentaryPushInButton];
         [btnFolder setBezelStyle:NSRoundedBezelStyle];
         [btnFolder setTarget:self];
@@ -466,17 +499,40 @@ extern void GoTVCheckForUpdates(BOOL manual);
     [table reloadData];
 }
 
+- (void)updateGifPreview:(const gchar *)val {
+    if (!gifPreview) return;
+    if (tab != 2 || !val || !*val) {
+        [gifPreview setImage:nil];
+        return;
+    }
+    gchar *resolved = gtv_gif_resolve_path(val);
+    if (resolved && g_file_test(resolved, G_FILE_TEST_IS_REGULAR)) {
+        NSString *p = [NSString stringWithUTF8String:resolved];
+        NSImage *img = p ? [[[NSImage alloc] initWithContentsOfFile:p] autorelease] : nil;
+        [gifPreview setImage:img];
+    } else {
+        [gifPreview setImage:nil];
+    }
+    g_free(resolved);
+}
+
 - (IBAction)typeChanged:(id)sender {
     (void)sender;
-    emoji = ([typePop indexOfSelectedItem] == 1);
+    tab = [typePop indexOfSelectedItem];
+    if (tab < 0 || tab > 2) tab = 0;
     [keyField setStringValue:@""];
     [valField setStringValue:@""];
+    [self updateGifPreview:NULL];
+    [self applyLanguage];
     [self refresh];
 }
 
 - (BOOL)saveTables {
     GError *err = NULL;
-    if (!gtv_table_save(emoji, &err)) {
+    gboolean ok = (tab == 2)
+        ? gtv_gif_save(&err)
+        : gtv_table_save(tab == 1, &err);
+    if (!ok) {
         NSAlert *alert = [[[NSAlert alloc] init] autorelease];
         [alert setMessageText:@"GoTV"];
         NSString *defMsg = [NSString stringWithUTF8String:gtv_i18n("Không lưu được file dữ liệu.", "Could not save data file.")];
@@ -498,7 +554,10 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
     NSString *vs = [[valField stringValue] stringByTrimmingCharactersInSet:
         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (!gtv_table_set(emoji, [ks UTF8String], [vs UTF8String])) {
+    gboolean ok = (tab == 2)
+        ? gtv_gif_set([ks UTF8String], [vs UTF8String])
+        : gtv_table_set(tab == 1, [ks UTF8String], [vs UTF8String]);
+    if (!ok) {
         NSAlert *alert = [[[NSAlert alloc] init] autorelease];
         [alert setMessageText:@"GoTV"];
         [alert setInformativeText:[NSString stringWithUTF8String:gtv_i18n("Khóa hoặc giá trị không hợp lệ (khóa không chứa dấu cách hay dấu =, giá trị không rỗng).", "Invalid key or value (key must not contain spaces or '=', value must not be empty).")]];
@@ -506,10 +565,57 @@ extern void GoTVCheckForUpdates(BOOL manual);
         return;
     }
     if ([self saveTables]) {
-        [keyField setStringValue:@""];
-        [valField setStringValue:@""];
+        [self updateGifPreview:[vs UTF8String]];
         [self refresh];
     }
+}
+
+- (IBAction)pickGifFiles:(id)sender {
+    (void)sender;
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    [panel setCanChooseFiles:YES];
+    [panel setCanChooseDirectories:NO];
+    [panel setAllowsMultipleSelection:YES];
+    [panel setAllowedFileTypes:[NSArray arrayWithObject:@"gif"]];
+    if ([panel runModal] != NSModalResponseOK) return;
+
+    gchar *gif_dir = gtv_gif_dir();
+    g_mkdir_with_parents(gif_dir, 0755);
+    guint added = 0;
+    gchar *last_key = NULL, *last_base = NULL;
+    for (NSURL *url in [panel URLs]) {
+        const char *src = [[url path] UTF8String];
+        if (!src || !*src) continue;
+        gchar *base = g_path_get_basename(src);
+        gchar *dst = g_build_filename(gif_dir, base, NULL);
+        gchar *bytes = NULL;
+        gsize len = 0;
+        if (g_strcmp0(src, dst) != 0 && g_file_get_contents(src, &bytes, &len, NULL)) {
+            g_file_set_contents(dst, bytes, (gssize)len, NULL);
+            g_free(bytes);
+        }
+        gsize blen = strlen(base);
+        gchar *stem = (blen > 4) ? g_strndup(base, blen - 4) : g_strdup(base);
+        for (gchar *c = stem; *c; c++) {
+            if (g_ascii_isspace((guchar)*c) || *c == '=') *c = '_';
+        }
+        gchar *key = g_strdup_printf("::%s", stem);
+        if (gtv_gif_set(key, base)) {
+            added++;
+            g_free(last_key); last_key = g_strdup(key);
+            g_free(last_base); last_base = g_strdup(base);
+        }
+        g_free(key); g_free(stem); g_free(dst); g_free(base);
+    }
+    g_free(gif_dir);
+    if (added > 0 && [self saveTables]) {
+        if (last_key) [keyField setStringValue:[NSString stringWithUTF8String:last_key]];
+        if (last_base) [valField setStringValue:[NSString stringWithUTF8String:last_base]];
+        [self updateGifPreview:last_base];
+        [self refresh];
+    }
+    g_free(last_key);
+    g_free(last_base);
 }
 
 - (IBAction)removeSelected:(id)sender {
@@ -517,18 +623,30 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSInteger row = [table selectedRow];
     if (row < 0) return;
     const gchar *k = NULL;
-    if (!gtv_table_get(emoji, (guint)row, &k, NULL) || !k) return;
-    if (gtv_table_remove(emoji, k) && [self saveTables]) {
+    gboolean got = (tab == 2)
+        ? gtv_gif_get((guint)row, &k, NULL)
+        : gtv_table_get(tab == 1, (guint)row, &k, NULL);
+    if (!got || !k) return;
+    gchar *k_copy = g_strdup(k);
+    gboolean removed = (tab == 2)
+        ? gtv_gif_remove(k_copy)
+        : gtv_table_remove(tab == 1, k_copy);
+    g_free(k_copy);
+    if (removed && [self saveTables]) {
         [keyField setStringValue:@""];
         [valField setStringValue:@""];
+        [self updateGifPreview:NULL];
         [self refresh];
     }
 }
 
 - (IBAction)openFolder:(id)sender {
     (void)sender;
-    gchar *dir = gtv_user_path(g_get_user_config_dir(), NULL);
+    gchar *dir = (tab == 2)
+        ? gtv_gif_dir()
+        : gtv_user_path(g_get_user_config_dir(), NULL);
     if (dir) {
+        if (tab == 2) g_mkdir_with_parents(dir, 0755);
         NSString *ns = [NSString stringWithUTF8String:dir];
         if (ns) [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:ns]];
         g_free(dir);
@@ -537,13 +655,17 @@ extern void GoTVCheckForUpdates(BOOL manual);
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)tv {
     (void)tv;
-    return (NSInteger)gtv_table_count(emoji);
+    if (tab == 2) return (NSInteger)gtv_gif_count();
+    return (NSInteger)gtv_table_count(tab == 1);
 }
 
 - (id)tableView:(NSTableView *)tv objectValueForTableColumn:(NSTableColumn *)col row:(NSInteger)row {
     (void)tv;
     const gchar *k = NULL, *v = NULL;
-    if (!gtv_table_get(emoji, (guint)row, &k, &v)) return @"";
+    gboolean got = (tab == 2)
+        ? gtv_gif_get((guint)row, &k, &v)
+        : gtv_table_get(tab == 1, (guint)row, &k, &v);
+    if (!got) return @"";
     BOOL wantKey = [[col identifier] isEqualToString:@"key"];
     const gchar *s = wantKey ? k : v;
     NSString *ns = s ? [NSString stringWithUTF8String:s] : nil;
@@ -555,9 +677,13 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSInteger row = [table selectedRow];
     if (row < 0) return;
     const gchar *k = NULL, *v = NULL;
-    if (!gtv_table_get(emoji, (guint)row, &k, &v)) return;
+    gboolean got = (tab == 2)
+        ? gtv_gif_get((guint)row, &k, &v)
+        : gtv_table_get(tab == 1, (guint)row, &k, &v);
+    if (!got) return;
     if (k) [keyField setStringValue:[NSString stringWithUTF8String:k]];
     if (v) [valField setStringValue:[NSString stringWithUTF8String:v]];
+    [self updateGifPreview:v];
 }
 
 @end

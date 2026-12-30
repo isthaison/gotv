@@ -659,7 +659,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSMenuItem *prefItem = [m addItemWithTitle:@"Cài đặt GoTV..." action:@selector(openSettingsAction:) keyEquivalent:@","];
     [prefItem setTarget:self];
 
-    NSMenuItem *dataItem = [m addItemWithTitle:@"Gõ tắt & Emoji..." action:@selector(openDataWindowAction:) keyEquivalent:@""];
+    NSMenuItem *dataItem = [m addItemWithTitle:@"Gõ tắt, Emoji & GIF..." action:@selector(openDataWindowAction:) keyEquivalent:@""];
     [dataItem setTarget:self];
 
     NSMenuItem *updateItem = [m addItemWithTitle:@"Kiểm tra cập nhật..." action:@selector(checkUpdatesAction:) keyEquivalent:@""];

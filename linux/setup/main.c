@@ -398,7 +398,7 @@ int tray_run(int argc, char *argv[]){
     tray_item_vni = gtk_radio_menu_item_new_with_label(group, "VNI");
 
     GtkWidget *tray_item_setup = gtk_menu_item_new_with_label(gtv_i18n("Cài đặt GoTV...", "GoTV Settings..."));
-    GtkWidget *tray_item_data = gtk_menu_item_new_with_label(gtv_i18n("Gõ tắt & Emoji...", "Macros & Emoji..."));
+    GtkWidget *tray_item_data = gtk_menu_item_new_with_label(gtv_i18n("Gõ tắt, Emoji & GIF...", "Macros, Emoji & GIF..."));
     GtkWidget *tray_item_update = gtk_menu_item_new_with_label(gtv_i18n("Kiểm tra cập nhật...", "Check for updates..."));
     GtkWidget *tray_item_quit = gtk_menu_item_new_with_label(gtv_i18n("Thoát", "Quit"));
     g_signal_connect(tray_item_telex, "toggled", G_CALLBACK(tray_on_activate_telex), NULL);
@@ -1272,7 +1272,7 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
     GtkWidget *btn_emoji = gtk_button_new_with_label(gtv_i18n("Mở bảng...", "Open..."));
     gtk_style_context_add_class(gtk_widget_get_style_context(btn_emoji), "gtv-btn");
     g_signal_connect(btn_emoji, "clicked", G_CALLBACK(on_data), win);
-    gtk_box_pack_start(GTK_BOX(pg_gen), make_card_box(gtv_i18n("Bảng emoji & Ký tự", "Emoji & Symbols"),
+    gtk_box_pack_start(GTK_BOX(pg_gen), make_card_box(gtv_i18n("Bảng Emoji, GIF & Ký tự", "Emoji, GIF & Symbols"),
         gtv_i18n("Quản lý bảng emoji và ký tự đặc biệt", "Manage emoji and symbol tables"), btn_emoji), FALSE, FALSE, 0);
 
     GtkWidget *lang_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
@@ -1387,7 +1387,7 @@ int setup_ui(int argc, char *argv[], const char *cur_method, const char *cur_mod
     GtkWidget *btn_data_s = gtk_button_new_with_label(gtv_i18n("Cấu hình", "Configure"));
     gtk_style_context_add_class(gtk_widget_get_style_context(btn_data_s), "gtv-btn");
     g_signal_connect(btn_data_s, "clicked", G_CALLBACK(on_data), win);
-    gtk_box_pack_start(GTK_BOX(pg_sho), make_card_box(gtv_i18n("Bảng gõ tắt (Macro) & Emoji", "Macro & Emoji Tables"),
+    gtk_box_pack_start(GTK_BOX(pg_sho), make_card_box(gtv_i18n("Bảng gõ tắt (Macro), Emoji & GIF", "Macro, Emoji & GIF Tables"),
         gtv_i18n("Bấm Tab khi gõ để bung từ viết tắt", "Press Tab to expand shortcuts"), btn_data_s), FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(pg_sho), make_card_box(gtv_i18n("Xóa dấu nhanh", "Quick tone removal"),
         gtv_i18n("Gõ lại phím dấu để xóa: as→á, á s→a, uw→ư, ư w→u", "Retype tone key: as→á, á s→a"), NULL), FALSE, FALSE, 0);
