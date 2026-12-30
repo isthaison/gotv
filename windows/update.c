@@ -130,8 +130,8 @@ void gtv_update_on_result(GtvUpdateResult *res, gboolean manual) {
         InterlockedExchange(&update_balloon_owned, 1);
         update_log("update available: %s", res->tag);
         if (manual) {
-            gchar *u8msg = g_strdup_printf(gtv_i18n("Đã có phiên bản mới %s!\n\nBạn có muốn mở trình duyệt để tải về ngay không?",
-                                                   "A new version %s is available!\n\nDo you want to open your browser to download it now?"), res->tag);
+            gchar *u8msg = g_strdup_printf(gtv_i18n("Đã có phiên bản mới %s!\n\nBạn có muốn tải về và mở bộ cài ngay bây giờ không?",
+                                                   "A new version %s is available!\n\nDo you want to download and open the installer now?"), res->tag);
             gunichar2 *wmsg = g_utf8_to_utf16(u8msg, -1, NULL, NULL, NULL);
             gunichar2 *wtitle = g_utf8_to_utf16(gtv_i18n("Cập nhật GoTV", "GoTV Update"), -1, NULL, NULL, NULL);
             int ret = MessageBoxW(g_app.hwnd_main, (LPCWSTR)wmsg, (LPCWSTR)wtitle, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST);
@@ -142,8 +142,8 @@ void gtv_update_on_result(GtvUpdateResult *res, gboolean manual) {
                 return;
             }
         }
-        gchar *msg = g_strdup_printf(gtv_i18n("Có bản mới %s. Nhấn vào đây để mở trình duyệt tải về.",
-                                             "New version %s is available. Click here to download in your browser."), res->tag);
+        gchar *msg = g_strdup_printf(gtv_i18n("Có bản mới %s. Nhấn vào đây để tải về và mở bộ cài.",
+                                             "New version %s is available. Click here to download and open the installer."), res->tag);
         update_log("balloon shown: update available %s", res->tag);
         gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
         g_free(msg);
@@ -180,18 +180,15 @@ void gtv_update_on_result(GtvUpdateResult *res, gboolean manual) {
     g_free(res->tag); g_free(res->url); g_free(res);
 }
 
-/* Validate that a release URL is HTTPS on GitHub before handing it off
- * to the user's default browser (matches N2FlowJS AV-safe updater rules). */
+static gchar *last_download_url = NULL;
+
+/* Validate that a release URL is HTTPS before opening in browser as fallback. */
 static gboolean is_safe_release_url(const gchar *url) {
     if (!url) return FALSE;
     return g_str_has_prefix(url, "https://github.com/") ||
            g_str_has_prefix(url, "https://");
 }
 
-/* Open the release asset in the default browser instead of downloading an
- * .exe into %TEMP% via hidden curl.exe and running /VERYSILENT with SW_HIDE
- * (that dropper pattern triggers Symantec WS.Reputation.1 because the file
- * loses browser Download Insight provenance). */
 static gboolean open_url_in_browser(const gchar *url) {
     if (!is_safe_release_url(url)) return FALSE;
     gunichar2 *wurl = g_utf8_to_utf16(url, -1, NULL, NULL, NULL);
@@ -201,6 +198,38 @@ static gboolean open_url_in_browser(const gchar *url) {
     return rc > 32;
 }
 
+static gpointer download_worker(gpointer data) {
+    gchar *url = data;
+    gchar *name = g_path_get_basename(url);
+    WCHAR tdir[MAX_PATH];
+    gchar *dest = NULL;
+    if (GetTempPathW(MAX_PATH, tdir)) {
+        gunichar2 *wname = g_utf8_to_utf16(name ? name : "setup.exe", -1, NULL, NULL, NULL);
+        WCHAR *wfull = g_new(WCHAR, MAX_PATH + 256);
+        swprintf(wfull, MAX_PATH + 256, L"%ls%ls", tdir, (WCHAR *)wname);
+        g_free(wname);
+        dest = g_utf16_to_utf8(wfull, -1, NULL, NULL, NULL);
+        g_free(wfull);
+    }
+    g_free(name);
+    update_log("downloading %s to %s", url, dest ? dest : "null");
+    gboolean ok = dest && gtv_update_download(url, dest);
+    update_log("download finished: ok=%d dest=%s", ok, dest ? dest : "null");
+    if (ok && g_app.hwnd_main) {
+        g_free(url);
+        PostMessage(g_app.hwnd_main, WM_GTV_UPDATE_DOWNLOADED, 0, (LPARAM)dest);
+    } else {
+        update_log("download failed; falling back to browser for %s", url);
+        open_url_in_browser(url);
+        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"),
+                               gtv_i18n("Không tải trực tiếp được, đã mở trình duyệt để tải bản mới.",
+                                        "Direct download failed; opened browser to download update."));
+        g_free(url);
+        g_free(dest);
+    }
+    return NULL;
+}
+
 gboolean gtv_update_balloon_clicked(void) {
     if (InterlockedCompareExchange(&update_balloon_owned, 0, 0) != 1) return FALSE;
     if (!pending_tag || !pending_url) {
@@ -208,28 +237,25 @@ gboolean gtv_update_balloon_clicked(void) {
         return FALSE;
     }
     InterlockedExchange(&update_balloon_owned, 0);
+    gchar *msg = g_strdup_printf(gtv_i18n("Đang tải bản %s...", "Downloading version %s..."), pending_tag);
+    update_log("download start tag=%s", pending_tag);
+    gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
+    g_free(msg);
+
     gchar *url = pending_url;
-    gchar *tag = pending_tag;
     pending_url = NULL;
+    g_free(last_download_url);
+    last_download_url = g_strdup(url);
+    g_free(pending_tag);
     pending_tag = NULL;
 
-    update_log("open release in browser tag=%s url=%s", tag, url);
-    if (open_url_in_browser(url)) {
-        gchar *msg = g_strdup_printf(
-            gtv_i18n("Đã mở trình duyệt để tải GoTV %s. Chạy bộ cài sau khi tải xong.",
-                     "Opened browser to download GoTV %s. Run the installer after downloading."),
-            tag);
-        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
-        g_free(msg);
-    } else {
-        update_log("ShellExecuteW open browser failed for url=%s", url);
-        gtv_tray_balloon_force(
-            gtv_i18n("GoTV cập nhật", "GoTV Update"),
-            gtv_i18n("Không mở được trình duyệt. Vui lòng tải bản mới tại GitHub Releases.",
-                     "Could not open browser. Please download the update from GitHub Releases."));
+    GThread *th = g_thread_new("gtv-update-dl", download_worker, url);
+    if (!th) {
+        open_url_in_browser(url);
+        g_free(url);
+        return TRUE;
     }
-    g_free(url);
-    g_free(tag);
+    g_thread_unref(th);
     return TRUE;
 }
 
@@ -237,9 +263,36 @@ void gtv_update_disown_balloon(void) {
     InterlockedExchange(&update_balloon_owned, 0);
 }
 
-/* Kept for ABI/message compatibility with windows/main.c; Windows updates
- * now open in the user's browser instead of downloading/executing in %TEMP%. */
+/* Open the downloaded installer normally (interactive UI, no /VERYSILENT or SW_HIDE).
+ * If launching fails (e.g. AV quarantined the temp file), stay running and open
+ * the release URL in the user's browser as fallback. */
 void gtv_update_on_downloaded(gchar *installer_path) {
     InterlockedExchange(&update_balloon_owned, 0);
+    if (!installer_path || !*installer_path) {
+        update_log("download path empty");
+        g_free(installer_path);
+        return;
+    }
+    gunichar2 *winstaller = g_utf8_to_utf16(installer_path, -1, NULL, NULL, NULL);
+    update_log("opening installer UI: %s", installer_path);
+    INT_PTR rc = winstaller
+        ? (INT_PTR)ShellExecuteW(NULL, L"open", (LPCWSTR)winstaller, NULL, NULL, SW_SHOWNORMAL)
+        : 0;
+    g_free(winstaller);
     g_free(installer_path);
+
+    if (rc > 32) {
+        update_log("installer opened successfully (rc=%ld)", (long)rc);
+        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"),
+                               gtv_i18n("Đã mở bộ cài phiên bản mới.", "Opened new version installer."));
+        Sleep(300);
+        PostQuitMessage(0);
+    } else {
+        update_log("ShellExecuteW open installer failed rc=%ld; opening browser fallback", (long)rc);
+        if (last_download_url) open_url_in_browser(last_download_url);
+        gtv_tray_balloon_force(
+            gtv_i18n("GoTV cập nhật", "GoTV Update"),
+            gtv_i18n("Không mở được bộ cài trong Temp; đã mở trình duyệt để tải thủ công.",
+                     "Could not open installer in Temp; opened browser to download manually."));
+    }
 }
