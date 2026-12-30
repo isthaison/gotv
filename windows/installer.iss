@@ -4,10 +4,10 @@
 ; Output: gotv-<x.y.z>-x64-setup.exe (per-user, no admin needed).
 
 #ifndef AppVersion
-  #define AppVersion "0.9.47"
+  #define AppVersion "0.9.48"
 #endif
 #ifndef AppVerNum
-  #define AppVerNum "0.9.47.0"
+  #define AppVerNum "0.9.48.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\release-pkg"

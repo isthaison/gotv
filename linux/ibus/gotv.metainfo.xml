@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.48" date="2026-12-30">
+      <description>
+        <p>Windows: sua loi windres engine.rc (thieu file build v0.9.47), day du PE VERSIONINFO va goi cap nhat ZIP ky so + Zone.Identifier. CI: bo chay trung lap build release tren nhanh main (chi chay tren tag).</p>
+      </description>
+    </release>
     <release version="0.9.47" date="2026-12-30">
       <description>
         <p>Windows: nhung day du PE VERSIONINFO va thong tin nha phat hanh cho toan bo EXE/DLL (gotv.exe, gtv_engine.dll, gtv_tsf.dll, setup.exe); chuyen bo tu cap nhat sang goi ZIP da ky so trong thu muc ung dung + Zone.Identifier de tranh bi Symantec WS.Reputation.1 chan.</p>
