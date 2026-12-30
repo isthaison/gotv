@@ -30,6 +30,8 @@ typedef struct {
     VOID  *value;
 } GtvGdipPropItem;
 
+GpStatus WINAPI GdipCreateFromHDC(HDC hdc, GpGraphics **graphics);
+GpStatus WINAPI GdipDeleteGraphics(GpGraphics *graphics);
 GpStatus WINAPI GdipLoadImageFromFile(const WCHAR *filename, GpImage **image);
 GpStatus WINAPI GdipDisposeImage(GpImage *image);
 GpStatus WINAPI GdipGetImageWidth(GpImage *image, UINT *width);
@@ -191,6 +193,8 @@ static void overlay_clear_all_gifs(void) {
     s_overlay.has_gif = FALSE;
 }
 
+static void overlay_log(const gchar *fmt, ...);
+
 static void overlay_load_gif_slot(OverlayGifSlot *slot, const gchar *label_u8, const gchar *path_u8) {
     WCHAR wlabel[128] = {0};
     WCHAR wpath[MAX_PATH] = {0};
@@ -209,7 +213,9 @@ static void overlay_load_gif_slot(OverlayGifSlot *slot, const gchar *label_u8, c
     wcsncpy(slot->label, wlabel, 127);
     wcsncpy(slot->path, wpath, MAX_PATH - 1);
 
-    if (!wpath[0] || GdipLoadImageFromFile(wpath, &slot->image) != 0 || !slot->image) {
+    GpStatus st = wpath[0] ? GdipLoadImageFromFile(wpath, &slot->image) : -1;
+    if (st != 0 || !slot->image) {
+        overlay_log("gif load failed status=%d path=%s", (int)st, path_u8 ? path_u8 : "(null)");
         slot->image = NULL;
         return;
     }
@@ -220,6 +226,8 @@ static void overlay_load_gif_slot(OverlayGifSlot *slot, const gchar *label_u8, c
         frames = 1;
     slot->frame_count = frames;
     slot->frame_index = 0;
+    if (frames > 1)
+        GdipImageSelectActiveFrame(slot->image, &GTV_FrameDimensionTime, 0);
 
     if (frames > 1) {
         slot->delays_ms = g_new0(UINT, frames);
@@ -470,7 +478,7 @@ static void overlay_paint(HWND hwnd) {
         int indent = gtv_ui_scale(8, dpi);
         BOOL use_d2d = overlay_ensure_d2d(dpi);
 
-        /* Pass 1: draw row backgrounds, animated GIF thumbnails, and GDI fallback text. */
+        /* Pass 1: draw row backgrounds, GIF thumbnail frames, and GDI fallback text. */
         int thumb_box = gtv_ui_scale(44, dpi);
         for (DWORD i = 0; i < s_overlay.count; i++) {
             RECT row = { gutter, gutter + (int)i * row_height, cw - gutter,
@@ -488,20 +496,6 @@ static void overlay_paint(HWND hwnd) {
                 int ty = row.top + ((row.bottom - row.top) - thumb_box) / 2;
                 gtv_ui_fill_round_rect(cv.g, (REAL)tx, (REAL)ty, (REAL)thumb_box, (REAL)thumb_box,
                                        (REAL)gtv_ui_scale(4, dpi), pal->bg, pal->card_border);
-                OverlayGifSlot *gs = &s_overlay.gifs[i];
-                if (gs->image && gs->width > 0 && gs->height > 0) {
-                    int inner = thumb_box - 2;
-                    int dw = inner, dh = inner;
-                    if (gs->width > gs->height)
-                        dh = (int)((UINT64)inner * gs->height / gs->width);
-                    else if (gs->height > gs->width)
-                        dw = (int)((UINT64)inner * gs->width / gs->height);
-                    if (dw < 1) dw = 1;
-                    if (dh < 1) dh = 1;
-                    int dx = tx + (thumb_box - dw) / 2;
-                    int dy = ty + (thumb_box - dh) / 2;
-                    GdipDrawImageRectI(cv.g, gs->image, dx, dy, dw, dh);
-                }
                 text_left = tx + thumb_box + indent;
             }
             if (!use_d2d) {
@@ -512,6 +506,13 @@ static void overlay_paint(HWND hwnd) {
                 gtv_ui_draw_text_w(cv.mem_dc, txt, &trc, tc, font,
                                    DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
             }
+        }
+
+        /* Flush & release GDI+ Graphics before Direct2D binds cv.mem_dc so D2D
+         * never drops or overwrites unflushed GDI+ drawing. */
+        if (cv.g) {
+            GdipDeleteGraphics(cv.g);
+            cv.g = NULL;
         }
 
         /* Pass 2: draw text and color emoji via Direct2D/DirectWrite without mixing GDI calls. */
@@ -571,6 +572,35 @@ static void overlay_paint(HWND hwnd) {
                     }
                 }
                 ID2D1DCRenderTarget_EndDraw(s_d2dRT, NULL, NULL);
+            }
+        }
+
+        /* Pass 3: draw animated GIF frames onto cv.mem_dc AFTER Direct2D EndDraw
+         * so Direct2D never clobbers the GDI+ GIF bitmap. */
+        if (s_overlay.has_gif) {
+            GpGraphics *gif_g = NULL;
+            if (GdipCreateFromHDC(cv.mem_dc, &gif_g) == 0 && gif_g) {
+                for (DWORD i = 0; i < s_overlay.count; i++) {
+                    if (!s_overlay.gifs[i].is_gif) continue;
+                    OverlayGifSlot *gs = &s_overlay.gifs[i];
+                    if (!gs->image || gs->width == 0 || gs->height == 0) continue;
+                    RECT row = { gutter, gutter + (int)i * row_height, cw - gutter,
+                                 gutter + ((int)i + 1) * row_height };
+                    int tx = row.left + gtv_ui_scale(4, dpi);
+                    int ty = row.top + ((row.bottom - row.top) - thumb_box) / 2;
+                    int inner = thumb_box - 2;
+                    int dw = inner, dh = inner;
+                    if (gs->width > gs->height)
+                        dh = (int)((UINT64)inner * gs->height / gs->width);
+                    else if (gs->height > gs->width)
+                        dw = (int)((UINT64)inner * gs->width / gs->height);
+                    if (dw < 1) dw = 1;
+                    if (dh < 1) dh = 1;
+                    int dx = tx + (thumb_box - dw) / 2;
+                    int dy = ty + (thumb_box - dh) / 2;
+                    GdipDrawImageRectI(gif_g, gs->image, dx, dy, dw, dh);
+                }
+                GdipDeleteGraphics(gif_g);
             }
         }
         gtv_ui_canvas_end(&cv);
