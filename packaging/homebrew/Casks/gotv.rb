@@ -14,7 +14,10 @@ cask "gotv" do
 
   pkg "gotv-#{version}-macos.pkg"
 
-  uninstall pkgutil: "org.freedesktop.IBus.GoTV"
+  uninstall pkgutil: [
+    "vn.gotv.inputmethod.GoTV",
+    "org.freedesktop.IBus.GoTV",
+  ]
 
   caveats <<~EOS
     GoTV chưa được notarize. Nếu macOS chặn bộ cài, mở

@@ -972,6 +972,7 @@ CONTROL
 # (single source of truth for version, author, publisher, copyright, license).
 cmd_sync_meta() {
     local ver pub auth prod copy tm lic url repo csv
+    local pkg_id appstream_id dev_id win_asm_id win_inno_id ibus_id mac_id
     ver="$(conf_get VERSION "$PROJECT_VERSION")"
     pub="$(conf_get PUBLISHER "$PROJECT_PUBLISHER")"
     auth="$(conf_get AUTHOR "$pub")"
@@ -981,12 +982,20 @@ cmd_sync_meta() {
     lic="$(conf_get LICENSE "$PROJECT_LICENSE")"
     url="$(conf_get HOMEPAGE "$PROJECT_HOMEPAGE")"
     repo="$(conf_get REPO "$PROJECT_REPO")"
+    pkg_id="$(conf_get PACKAGE_ID 'isthaison.GoTV')"
+    appstream_id="$(conf_get APPSTREAM_ID 'io.github.isthaison.gotv')"
+    dev_id="$(conf_get DEVELOPER_ID 'io.github.isthaison')"
+    win_asm_id="$(conf_get WIN_ASSEMBLY_ID "$pkg_id")"
+    win_inno_id="$(conf_get WIN_INNO_APP_ID '{{2dd52301-591f-470a-a8ca-06381a0169d8}}')"
+    ibus_id="$(conf_get LINUX_IBUS_ID 'org.freedesktop.IBus.GoTV')"
+    mac_id="$(conf_get MACOS_BUNDLE_ID 'vn.gotv.inputmethod.GoTV')"
     [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "sync-meta: invalid VERSION='$ver' in $PROJECT_CONF" >&2; exit 1; }
     csv="$(echo "$ver" | tr . ,),0"
 
     # Escape replacement chars for sed (| delimiter).
     sed_esc() { printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'; }
     local e_pub e_auth e_prod e_copy e_tm e_lic e_url e_repo
+    local e_pkg e_appstream e_dev e_win_asm e_win_inno e_ibus e_mac
     e_pub="$(sed_esc "$pub")"
     e_auth="$(sed_esc "$auth")"
     e_prod="$(sed_esc "$prod")"
@@ -995,6 +1004,13 @@ cmd_sync_meta() {
     e_lic="$(sed_esc "$lic")"
     e_url="$(sed_esc "$url")"
     e_repo="$(sed_esc "$repo")"
+    e_pkg="$(sed_esc "$pkg_id")"
+    e_appstream="$(sed_esc "$appstream_id")"
+    e_dev="$(sed_esc "$dev_id")"
+    e_win_asm="$(sed_esc "$win_asm_id")"
+    e_win_inno="$(sed_esc "$win_inno_id")"
+    e_ibus="$(sed_esc "$ibus_id")"
+    e_mac="$(sed_esc "$mac_id")"
 
     printf '%s\n' "$ver" > VERSION
 
@@ -1009,7 +1025,7 @@ cmd_sync_meta() {
     sed -i -E "s|#define GTV_TRADEMARKS([[:space:]]+)\"[^\"]*\"|#define GTV_TRADEMARKS\\1\"$e_tm\"|" windows/version.h
     sed -i -E "s|#define GTV_HOMEPAGE([[:space:]]+)\"[^\"]*\"|#define GTV_HOMEPAGE\\1\"$e_url\"|" windows/version.h
 
-    sed -i -E "s|(<assemblyIdentity version=\")[0-9.]+(\")|\\1$ver.0\\2|" windows/app.manifest
+    sed -i -E "s|(<assemblyIdentity version=\")[0-9.]+(\" processorArchitecture=\"\\*\" name=\")[^\"]+(\")|\\1$ver.0\\2${e_win_asm}\\3|" windows/app.manifest
     sed -i "s|<description>[^<]*</description>|<description>${e_prod} (${e_auth})</description>|" windows/app.manifest
 
     sed -i -E "s|^FILEVERSION[ \t]+[0-9,]+|FILEVERSION     $csv|" windows/resource.rc
@@ -1018,6 +1034,7 @@ cmd_sync_meta() {
 
     sed -i "s|#define AppVersion \".*\"|#define AppVersion \"$ver\"|" windows/installer.iss
     sed -i "s|#define AppVerNum \".*\"|#define AppVerNum \"$ver.0\"|" windows/installer.iss
+    sed -i "s|#define AppId \".*\"|#define AppId \"${e_win_inno}\"|" windows/installer.iss
     sed -i "s|^VersionInfoCompany=.*|VersionInfoCompany=${e_pub}|" windows/installer.iss
     sed -i "s|^VersionInfoCopyright=.*|VersionInfoCopyright=${e_copy}|" windows/installer.iss
     sed -i "s|^VersionInfoProductName=.*|VersionInfoProductName=${e_prod}|" windows/installer.iss
@@ -1032,8 +1049,9 @@ cmd_sync_meta() {
         mv windows/installer.iss.new windows/installer.iss
     fi
 
-    for yf in packaging/winget/template/isthaison.GoTV.locale.*.yaml; do
+    for yf in packaging/winget/template/isthaison.GoTV.locale.*.yaml packaging/winget/template/isthaison.GoTV.yaml packaging/winget/template/isthaison.GoTV.installer.yaml; do
         [[ -f "$yf" ]] || continue
+        sed -i "s|^PackageIdentifier: .*|PackageIdentifier: ${e_pkg}|" "$yf"
         sed -i "s|^Publisher: .*|Publisher: ${e_pub}|" "$yf"
         sed -i "s|^PublisherUrl: .*|PublisherUrl: ${e_url}|" "$yf"
         sed -i "s|^PublisherSupportUrl: .*|PublisherSupportUrl: ${e_url}/issues|" "$yf"
@@ -1043,15 +1061,19 @@ cmd_sync_meta() {
     done
 
     # ── Linux ────────────────────────────────────────────────────────────────
+    sed -i "s|<name>org\.freedesktop\.IBus\.[^<]*</name>|<name>${e_ibus}</name>|" linux/ibus/gotv.xml
     sed -i "s|<version>[^<]*</version>|<version>$ver</version>|" linux/ibus/gotv.xml
     sed -i "s|<author>[^<]*</author>|<author>${e_auth}</author>|" linux/ibus/gotv.xml
     sed -i "s|<license>[^<]*</license>|<license>${e_lic}</license>|" linux/ibus/gotv.xml
     sed -i "s|<homepage>[^<]*</homepage>|<homepage>${e_url}</homepage>|" linux/ibus/gotv.xml
 
-    sed -i -E "s|(ibus_component_new\\(\"org\\.freedesktop\\.IBus\\.GoTV\",\"GoTV Engine \\(thuần hệ thống\\)\",\")[^\"]+(\",\")[^\"]+(\",\")[^\"]+(\",\")[^\"]+(\")|\\1$ver\\2${e_lic}\\3${e_auth}\\4${e_url}\\5|" linux/ibus/engine.c
+    sed -i -E "s|(ibus_component_new\\(\")[^\"]+(\",\"GoTV Engine \\(thuần hệ thống\\)\",\")[^\"]+(\",\")[^\"]+(\",\")[^\"]+(\",\")[^\"]+(\")|\\1${e_ibus}\\2$ver\\3${e_lic}\\4${e_auth}\\5${e_url}\\6|" linux/ibus/engine.c
+    sed -i -E "s|(ibus_bus_request_name\\(bus,\")[^\"]+(\")|\\1${e_ibus}\\2|" linux/ibus/engine.c
     sed -i -E "s|(\"license\",[[:space:]]+)\"[^\"]*\"|\\1\"${e_lic}\"|" linux/ibus/engine.c
     sed -i -E "s|(\"author\",[[:space:]]+)\"[^\"]*\"|\\1\"${e_auth}\"|" linux/ibus/engine.c
 
+    sed -i "s|<id>[^<]*</id>|<id>${e_appstream}</id>|" linux/ibus/gotv.metainfo.xml
+    sed -i "s|<developer id=\"[^\"]*\">|<developer id=\"${e_dev}\">|" linux/ibus/gotv.metainfo.xml
     sed -i "s|<project_license>[^<]*</project_license>|<project_license>${e_lic}</project_license>|" linux/ibus/gotv.metainfo.xml
     sed -i "/<developer id=/,/<\/developer>/ s|<name>[^<]*</name>|<name>${e_auth}</name>|" linux/ibus/gotv.metainfo.xml
 
@@ -1070,6 +1092,8 @@ cmd_sync_meta() {
     done
 
     # ── macOS ────────────────────────────────────────────────────────────────
+    sed -i "/CFBundleIdentifier/,+1 s|<string>[^<]*</string>|<string>${e_mac}</string>|" macos/Info.plist
+    sed -i "/TISInputSourceID/,+1 s|<string>[^<]*</string>|<string>${e_mac}</string>|" macos/Info.plist
     sed -i "/CFBundleShortVersionString/,+1 s|<string>[^<]*</string>|<string>$ver</string>|" macos/Info.plist
     sed -i "/CFBundleVersion/,+1 s|<string>[^<]*</string>|<string>$ver</string>|" macos/Info.plist
     sed -i "/NSHumanReadableCopyright/,+1 s|<string>[^<]*</string>|<string>Copyright © 2026 ${e_auth} (${e_lic})</string>|" macos/Info.plist

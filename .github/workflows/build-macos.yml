@@ -85,9 +85,11 @@ jobs:
           # Input methods only load from "Input Methods", so the bundle must not be relocatable.
           pkgbuild --analyze --root build/macos/pkg_root build/macos/components.plist
           plutil -replace 0.BundleIsRelocatable -bool NO build/macos/components.plist
+          MACOS_PKG_ID="$(sed -n 's/^MACOS_BUNDLE_ID=//p' project.conf | head -n 1 | tr -d '\r')"
+          [ -n "$MACOS_PKG_ID" ] || MACOS_PKG_ID="vn.gotv.inputmethod.GoTV"
           pkgbuild --root build/macos/pkg_root \
                    --component-plist build/macos/components.plist \
-                   --identifier "org.freedesktop.IBus.GoTV" \
+                   --identifier "${MACOS_PKG_ID}" \
                    --version "${APP_VERSION}" \
                    --install-location "/" \
                    "build/macos/gotv-${APP_VERSION}-macos.pkg"
