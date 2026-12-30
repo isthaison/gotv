@@ -547,19 +547,7 @@ static void copy_gif_to_clipboard_linux(IBusEngine *engine, const gchar *path){
             g_free(xc);
         }
     }
-    if(copied){
-        /* Clipboard-only (matches Windows): avoid synthetic Ctrl+V which either
-         * triggers GNOME Wayland's Remote Desktop prompt (xdotool) or is ignored
-         * by Electron/Chromium apps (ibus_engine_forward_key_event). */
-        gchar *ns = g_find_program_in_path("notify-send");
-        if(ns){
-            gchar *argv[] = { ns, (gchar*)"-t", (gchar*)"1800", (gchar*)"GoTV — GIF",
-                              (gchar*)gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
-                                               "GIF copied. Press Ctrl+V to paste."), NULL };
-            g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
-            g_free(ns);
-        }
-    }
+    (void)copied;
 }
 
 static void show_candidates(IBusGoTVEngine *e, IBusEngine *engine, GPtrArray *sugs){

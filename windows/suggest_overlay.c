@@ -850,12 +850,7 @@ BOOL gtv_suggest_overlay_handle_gif_paste(const COPYDATASTRUCT *copydata) {
     if (placed) {
         overlay_stop_anim_timer();
         ShowWindow(s_overlay.hwnd, SW_HIDE);
-        /* Standard Windows copy semantics: the GIF is on the clipboard and the
-         * user pastes it with Ctrl+V. No synthesized keystrokes. */
-        gtv_update_disown_balloon();
-        gtv_tray_balloon_force(gtv_i18n("GoTV — GIF", "GoTV — GIF"),
-                               gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
-                                        "GIF copied. Press Ctrl+V to paste."));
+        /* Silent copy to clipboard: user pastes with Ctrl+V without noisy balloons. */
     }
     return placed;
 }

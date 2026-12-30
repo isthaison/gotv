@@ -393,18 +393,7 @@ void copyGifToClipboardLinux(const char *path) {
                 g_free(xd);
             }
         }
-        if (!pasted) {
-            gchar *ns = g_find_program_in_path("notify-send");
-            if (ns) {
-                gchar *argv[] = { ns, const_cast<gchar *>("-t"), const_cast<gchar *>("2000"),
-                                  const_cast<gchar *>("GoTV — GIF"),
-                                  const_cast<gchar *>(gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
-                                                               "GIF copied. Press Ctrl+V to paste.")),
-                                  nullptr };
-                g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
-                g_free(ns);
-            }
-        }
+        (void)pasted;
     }
 }
 
