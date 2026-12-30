@@ -17,6 +17,8 @@ typedef struct {
     GtkWidget *view;
     GtkListStore *store;
     GtkTreeViewColumn *val_col;
+    GtkCellRenderer *val_text_rend;
+    GtkCellRenderer *val_pixbuf_rend;
     GtkWidget *val_label;
     GtkWidget *key_entry;
     GtkWidget *val_entry;
@@ -84,12 +86,22 @@ static void update_gif_preview(DataUi *u, const gchar *val) {
 static void data_refresh(DataUi *u) {
     gtk_list_store_clear(u->store);
     guint n = data_tab_count(u);
+    gboolean is_gif = (u->tab == DATA_TAB_GIF);
     for (guint i = 0; i < n; i++) {
         const gchar *k = NULL, *v = NULL;
         if (!data_tab_get(u, i, &k, &v)) continue;
+        GdkPixbuf *pb = NULL;
+        if (is_gif && v && *v) {
+            gchar *resolved = gtv_gif_resolve_path(v);
+            if (resolved && g_file_test(resolved, G_FILE_TEST_IS_REGULAR)) {
+                pb = gdk_pixbuf_new_from_file_at_scale(resolved, 32, 32, TRUE, NULL);
+            }
+            g_free(resolved);
+        }
         GtkTreeIter it;
         gtk_list_store_append(u->store, &it);
-        gtk_list_store_set(u->store, &it, 0, k ? k : "", 1, v ? v : "", -1);
+        gtk_list_store_set(u->store, &it, 0, k ? k : "", 1, v ? v : "", 2, pb, -1);
+        if (pb) g_object_unref(pb);
     }
 }
 
@@ -143,6 +155,10 @@ static void sync_tab_ui(DataUi *u) {
     if (u->val_col)
         gtk_tree_view_column_set_title(u->val_col,
             is_gif ? gtv_i18n("Ảnh GIF", "GIF file") : gtv_i18n("Nội dung", "Expansion"));
+    if (u->val_text_rend)
+        g_object_set(u->val_text_rend, "visible", !is_gif, NULL);
+    if (u->val_pixbuf_rend)
+        g_object_set(u->val_pixbuf_rend, "visible", is_gif, NULL);
     if (u->val_label)
         gtk_label_set_text(GTK_LABEL(u->val_label),
             is_gif ? gtv_i18n("File GIF:", "GIF file:") : gtv_i18n("Nội dung:", "Expansion:"));
@@ -333,15 +349,22 @@ static GtkWidget *build_data_content(DataUi *u, GtkWindow *parent_win) {
     gtk_widget_set_vexpand(scroll, TRUE);
     gtk_box_pack_start(GTK_BOX(list_card), scroll, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(content), list_card, TRUE, TRUE, 0);
-    u->store = gtk_list_store_new(2, G_TYPE_STRING, G_TYPE_STRING);
+    u->store = gtk_list_store_new(3, G_TYPE_STRING, G_TYPE_STRING, GDK_TYPE_PIXBUF);
     u->view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(u->store));
     g_object_unref(u->store);
-    GtkCellRenderer *rend = gtk_cell_renderer_text_new();
+    GtkCellRenderer *key_rend = gtk_cell_renderer_text_new();
     gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(u->view),
-        -1, gtv_i18n("Từ gõ", "Shortcut"), rend, "text", 0, NULL);
-    gtk_tree_view_insert_column_with_attributes(GTK_TREE_VIEW(u->view),
-        -1, gtv_i18n("Nội dung", "Expansion"), rend, "text", 1, NULL);
-    u->val_col = gtk_tree_view_get_column(GTK_TREE_VIEW(u->view), 1);
+        -1, gtv_i18n("Từ gõ", "Shortcut"), key_rend, "text", 0, NULL);
+    u->val_col = gtk_tree_view_column_new();
+    gtk_tree_view_column_set_title(u->val_col, gtv_i18n("Nội dung", "Expansion"));
+    u->val_text_rend = gtk_cell_renderer_text_new();
+    u->val_pixbuf_rend = gtk_cell_renderer_pixbuf_new();
+    g_object_set(u->val_pixbuf_rend, "xalign", 0.0f, "ypad", 3, "visible", FALSE, NULL);
+    gtk_tree_view_column_pack_start(u->val_col, u->val_text_rend, TRUE);
+    gtk_tree_view_column_add_attribute(u->val_col, u->val_text_rend, "text", 1);
+    gtk_tree_view_column_pack_start(u->val_col, u->val_pixbuf_rend, FALSE);
+    gtk_tree_view_column_add_attribute(u->val_col, u->val_pixbuf_rend, "pixbuf", 2);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(u->view), u->val_col);
     gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(u->view), TRUE);
     gtk_tree_selection_set_mode(gtk_tree_view_get_selection(GTK_TREE_VIEW(u->view)),
         GTK_SELECTION_SINGLE);
