@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.56" date="2026-12-30">
+      <description>
+        <p>chore: standardize io.github.isthaison.gotv IDs and project.conf across all platforms and WinGet</p>
+      </description>
+    </release>
     <release version="0.9.55" date="2026-12-30">
       <description>
         <p>chore: unify publisher Thai Son (isthaison) via project.conf and new signing cert</p>
