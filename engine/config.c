@@ -35,9 +35,39 @@ static gboolean copy_legacy_tree(const gchar *source, const gchar *dest) {
 G_LOCK_DEFINE_STATIC(user_migration);
 gchar *gtv_user_path(const gchar *base, const gchar *name) {
 #ifdef G_OS_WIN32
+    gchar *win_base = NULL;
     const gchar *override = g_getenv("XDG_CONFIG_HOME");
     if (override && *override && base && strcmp(base, g_get_user_config_dir()) == 0) {
         base = override;
+    } else if (base && strcmp(base, g_get_user_config_dir()) == 0) {
+        /* Inside AppContainer (Win11 Notepad, Edge, Chrome/Electron sandbox, UWP),
+         * LOCALAPPDATA is redirected to Packages\<PFN>\AC\..., whereas USERPROFILE
+         * still points to C:\Users\<user>. Fall back when the redirected dir has
+         * no gotv folder/target yet so TSF DLLs still see user gifs, macros, and config. */
+        gchar *probe_dir = g_build_filename(base, "gotv", NULL);
+        gchar *probe_target = name ? g_build_filename(probe_dir, name, NULL) : g_strdup(probe_dir);
+        gboolean local_has = g_file_test(probe_target, G_FILE_TEST_EXISTS);
+        g_free(probe_target);
+        g_free(probe_dir);
+        if (!local_has) {
+            WCHAR prof[MAX_PATH];
+            DWORD plen = GetEnvironmentVariableW(L"USERPROFILE", prof, MAX_PATH);
+            if (plen > 0 && plen < MAX_PATH) {
+                gchar *u8_prof = g_utf16_to_utf8((const gunichar2 *)prof, -1, NULL, NULL, NULL);
+                if (u8_prof) {
+                    gchar *real_local = g_build_filename(u8_prof, "AppData", "Local", NULL);
+                    gchar *real_dir = g_build_filename(real_local, "gotv", NULL);
+                    if (g_file_test(real_dir, G_FILE_TEST_IS_DIR)) {
+                        win_base = real_local;
+                        base = win_base;
+                    } else {
+                        g_free(real_local);
+                    }
+                    g_free(real_dir);
+                    g_free(u8_prof);
+                }
+            }
+        }
     }
 #endif
     gchar *dir = g_build_filename(base, "gotv", NULL);
@@ -55,6 +85,9 @@ gchar *gtv_user_path(const gchar *base, const gchar *name) {
     G_UNLOCK(user_migration);
     gchar *path = name ? g_build_filename(dir, name, NULL) : g_strdup(dir);
     g_free(marker); g_free(legacy); g_free(dir);
+#ifdef G_OS_WIN32
+    g_free(win_base);
+#endif
     return path;
 }
 
