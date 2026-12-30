@@ -165,6 +165,17 @@ static gboolean gif_css_loaded = FALSE;
 static gboolean gif_ensure_gtk(void){
     if(!gif_gtk_inited){
         gif_gtk_inited = TRUE;
+        /* On Wayland, an unparented GTK3 popup steals keyboard focus from the
+         * active app, triggering IBus focus_out/reset which immediately closes
+         * the suggestion table. Force the X11 (XWayland) backend for the
+         * preview window so it stays override-redirect and never steals focus.
+         * If no X11 DISPLAY exists, skip the preview popup cleanly. */
+        const gchar *display = g_getenv("DISPLAY");
+        if(!display || !*display){
+            gif_gtk_ok = FALSE;
+            return FALSE;
+        }
+        gdk_set_allowed_backends("x11");
         gif_gtk_ok = gtk_init_check(NULL, NULL);
     }
     if(gif_gtk_ok && !gif_css_loaded){
@@ -269,9 +280,11 @@ static void gif_preview_update(IBusGoTVEngine *e){
 
     if(!gif_popup_win){
         gif_popup_win = gtk_window_new(GTK_WINDOW_POPUP);
+        gtk_window_set_type_hint(GTK_WINDOW(gif_popup_win), GDK_WINDOW_TYPE_HINT_TOOLTIP);
         gtk_window_set_accept_focus(GTK_WINDOW(gif_popup_win), FALSE);
         gtk_window_set_focus_on_map(GTK_WINDOW(gif_popup_win), FALSE);
         gtk_window_set_skip_taskbar_hint(GTK_WINDOW(gif_popup_win), TRUE);
+        gtk_window_set_skip_pager_hint(GTK_WINDOW(gif_popup_win), TRUE);
         gtk_window_set_keep_above(GTK_WINDOW(gif_popup_win), TRUE);
         gtk_window_set_decorated(GTK_WINDOW(gif_popup_win), FALSE);
         gtk_window_set_resizable(GTK_WINDOW(gif_popup_win), FALSE);
@@ -339,6 +352,8 @@ static void gif_preview_update(IBusGoTVEngine *e){
 
     gtk_widget_show_all(gif_popup_win);
     gif_preview_position(e);
+    debug_log("[gif_popup] shown n=%d cursor=(%d,%d) has_cursor=%d\n",
+              e->n_candidates, e->cursor_x, e->cursor_y, e->has_cursor);
 }
 
 static void clear_candidates(IBusGoTVEngine *e){
