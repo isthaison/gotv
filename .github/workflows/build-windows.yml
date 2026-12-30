@@ -92,8 +92,9 @@ jobs:
         env:
           MSYS2_ARG_CONV_EXCL: "*"
         run: |
+          (cd release-pkg && zip -qr "../gotv-$APP_VERSION-x64-update.zip" "ver/$APP_VERSION")
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DAppVersion=$APP_VERSION" "/DAppVerNum=$APP_VERNUM" "/DSourceDir=..\\release-pkg" windows/installer.iss
-          ls -la gotv-*-x64-setup.exe
+          ls -la gotv-*-x64-setup.exe gotv-*-x64-update.zip
 
       # ── Standard Release: Full Authenticode Signing (payload + uninstaller + setup) ──
       - name: Sign and build versioned installer
@@ -109,6 +110,11 @@ jobs:
             [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WIN_CERT_PFX_B64))
             # Sign all PE files in payload
             .\tools\sign-windows-binaries.ps1 -Path release-pkg -CertificatePath $certPath -Password $env:WIN_CERT_PASSWORD -AllowUntrustedRoot
+            # Package signed side-by-side ver\<V>\ payload archive for in-app updates
+            # (avoids dropping/executing an LZMA-packed setup.exe in %TEMP%, preventing Symantec WS.Reputation.1 installer blocks)
+            $zipPath = Join-Path $PWD "gotv-$env:APP_VERSION-x64-update.zip"
+            if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+            Compress-Archive -Path (Join-Path $PWD "release-pkg\ver") -DestinationPath $zipPath -CompressionLevel Optimal
             $env:STORE_SIGNING_CERT_PATH = $certPath
             $env:STORE_SIGNING_CERT_PASSWORD = $env:WIN_CERT_PASSWORD
             $env:GTV_ALLOW_UNTRUSTED_ROOT = '1'
@@ -117,8 +123,8 @@ jobs:
             $signCommand = 'powershell.exe -NoProfile -File $q' + $signScript + '$q $f'
             & $iscc /Q "/Sstore=$signCommand" "/DAppVersion=$env:APP_VERSION" "/DAppVerNum=$env:APP_VERNUM" '/DSourceDir=..\release-pkg' /DSignInstaller windows\installer.iss
             if ($LASTEXITCODE -ne 0) { throw "Signed installer compilation failed with exit code $LASTEXITCODE" }
-            # Sign and verify outer installer
-            .\tools\sign-windows-binaries.ps1 -Path "gotv-$env:APP_VERSION-x64-setup.exe" -CertificatePath $certPath -Password $env:WIN_CERT_PASSWORD -AllowUntrustedRoot
+            # Verify outer installer (already signed cleanly once via Inno /Sstore)
+            .\tools\sign-windows-binaries.ps1 -Path "gotv-$env:APP_VERSION-x64-setup.exe" -CertificatePath $certPath -Password $env:WIN_CERT_PASSWORD -AllowUntrustedRoot -VerifyOnly
           } finally {
             Remove-Item -LiteralPath $certPath -Force -ErrorAction SilentlyContinue
             Remove-Item Env:\STORE_SIGNING_CERT_PATH -ErrorAction SilentlyContinue
@@ -216,6 +222,7 @@ jobs:
         with:
           files: |
             gotv-*-x64-setup.exe
+            gotv-*-x64-update.zip
             data/dict-*.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

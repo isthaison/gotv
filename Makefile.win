@@ -111,6 +111,7 @@ STATIC_ENGINE_OBJS = $(ENGINE_SRCS:%.c=$(BUILD_ROOT)/win-static/%.o)
 STATIC_TSF_ENGINE_OBJS = $(TSF_ENGINE_SRCS:%.cpp=$(BUILD_ROOT)/win-static/%.o)
 RC_OBJ = $(BUILD_ROOT)/win/windows/resource.o
 STUB_RC_OBJ = $(BUILD_ROOT)/win/windows/stub.o
+ENGINE_RC_OBJ = $(BUILD_ROOT)/win-static/windows/engine.o
 CORE_LIB = $(BUILD_ROOT)/win/libgotv.a
 
 TARGET = $(BUILD_ROOT)/win/gotv.exe
@@ -158,9 +159,9 @@ $(TSF_TARGET): $(TSF_STUB_OBJS) $(STUB_RC_OBJ) windows/tsf/gtv_tsf.def
 
 # Versioned engine: the real text service, forwarded to by the stub.
 # Statically linked (no third-party DLL imports) - see GLIB_STATIC_DEFS above.
-$(TSF_ENGINE_TARGET): $(STATIC_TSF_ENGINE_OBJS) $(STATIC_ENGINE_OBJS) $(GLIB_STATIC_FIXUPS) windows/tsf/gtv_engine.def
+$(TSF_ENGINE_TARGET): $(STATIC_TSF_ENGINE_OBJS) $(STATIC_ENGINE_OBJS) $(GLIB_STATIC_FIXUPS) $(ENGINE_RC_OBJ) windows/tsf/gtv_engine.def
 	@mkdir -p $(dir $@)
-	$(CXX) $(STATIC_TSF_ENGINE_OBJS) $(TSF_ENGINE_LDFLAGS) -o $@
+	$(CXX) $(STATIC_TSF_ENGINE_OBJS) $(ENGINE_RC_OBJ) $(TSF_ENGINE_LDFLAGS) -o $@
 
 # Header dependency tracking (-MMD -MP emits a .d next to every .o listing the
 # headers it read; -include pulls them back in). Without it make only compares
@@ -178,9 +179,13 @@ $(BUILD_ROOT)/win-static/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(STATIC_CFLAGS) $(DEPFLAGS) -c $< -o $@
 
-$(BUILD_ROOT)/win/windows/stub.o: windows/stub.rc
+$(BUILD_ROOT)/win/windows/stub.o: windows/stub.rc windows/version.h
 	@mkdir -p $(dir $@)
 	$(WINDRES) -Iwindows $< -o $@
+
+$(BUILD_ROOT)/win-static/windows/engine.o: windows/engine.rc windows/version.h
+	@mkdir -p $(dir $@)
+	$(WINDRES) -Iwindows --define 'GTV_ORIGINAL_FILENAME="$(ENGINE_DLL_NAME)"' $< -o $@
 
 $(BUILD_ROOT)/win/windows/tsf/%.o: windows/tsf/%.cpp
 	@mkdir -p $(dir $@)
@@ -197,7 +202,7 @@ $(BUILD_ROOT)/win/%.o: %.c
 # windows/app.manifest is embedded by resource.rc but is not included from it,
 # so without listing it here a manifest-only edit is silently ignored until an
 # unrelated rebuild or a clean.
-$(BUILD_ROOT)/win/windows/resource.o: windows/resource.rc windows/app.manifest
+$(BUILD_ROOT)/win/windows/resource.o: windows/resource.rc windows/app.manifest windows/version.h
 	@mkdir -p $(dir $@)
 	$(WINDRES) -Iwindows $< -o $@
 

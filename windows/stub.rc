@@ -1,4 +1,7 @@
 #include <windows.h>
+#include "version.h"
+
+#pragma code_page(65001)
 
 /* Stub version: bump by 1 whenever windows/tsf/stub_loader.cpp or
  * windows/tsf/tsf_register.cpp change.
@@ -26,14 +29,15 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "GoTV Open Source Project\0"
-            VALUE "FileDescription", "GoTV TSF stub (stable)\0"
-            VALUE "FileVersion", GTV_STUB_VERSION ".0\0"
-            VALUE "InternalName", "gtv_tsf\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026\0"
+            VALUE "Comments",         GTV_HOMEPAGE "\0"
+            VALUE "CompanyName",      GTV_PUBLISHER "\0"
+            VALUE "FileDescription",  "GoTV Vietnamese TSF Loader Stub (Stable)\0"
+            VALUE "FileVersion",      GTV_STUB_VERSION ".0.0.0\0"
+            VALUE "InternalName",     "gtv_tsf\0"
+            VALUE "LegalCopyright",   GTV_COPYRIGHT "\0"
             VALUE "OriginalFilename", "gtv_tsf.dll\0"
-            VALUE "ProductName", "GoTV\0"
-            VALUE "ProductVersion", GTV_STUB_VERSION ".0\0"
+            VALUE "ProductName",      GTV_PRODUCT_NAME "\0"
+            VALUE "ProductVersion",   GTV_STUB_VERSION ".0.0.0\0"
         END
     END
     BLOCK "VarFileInfo"

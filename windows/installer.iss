@@ -19,14 +19,20 @@ AppId={#AppId}
 AppName=GoTV
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVerNum}
-VersionInfoCompany=GoTV Open Source Project
-VersionInfoDescription=GoTV Setup
+VersionInfoCompany=GoTiengViet (Thai Son - isthaison)
+VersionInfoDescription=GoTV - Vietnamese Input Method Installer
 VersionInfoTextVersion={#AppVersion}
-VersionInfoCopyright=Copyright (C) 2026 GoTV Project
-VersionInfoProductName=GoTV
-VersionInfoProductVersion={#AppVersion}
+VersionInfoCopyright=Copyright (C) 2026 GoTiengViet / Thai Son (isthaison). GPL-3.0
+VersionInfoProductName=GoTV - Vietnamese Input Method
+VersionInfoProductVersion={#AppVerNum}
+VersionInfoProductTextVersion={#AppVersion}
+#ifdef StoreSubmission
+VersionInfoOriginalFileName=gotv-{#AppVersion}-x64-store-setup.exe
+#else
+VersionInfoOriginalFileName=gotv-{#AppVersion}-x64-setup.exe
+#endif
 AppVerName=GoTV {#AppVersion}
-AppPublisher=GoTV Project
+AppPublisher=GoTiengViet (Thai Son - isthaison)
 AppPublisherURL=https://github.com/isthaison/gotv
 AppSupportURL=https://github.com/isthaison/gotv
 AppUpdatesURL=https://github.com/isthaison/gotv/releases

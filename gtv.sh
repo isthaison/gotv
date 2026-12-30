@@ -952,12 +952,15 @@ cmd_bump() {
     local today csv old
     today=$(date +%F)
     csv="$(echo "$ver" | tr . ,),0"    # 0,7,0,0 for VERSIONINFO
-    old=$(sed -n 's/^#define GTV_VERSION "\(.*\)"/\1/p' windows/version.h)
+    old=$(sed -n -E 's/^#define GTV_VERSION[[:space:]]+"([^"]*)".*/\1/p' windows/version.h)
     [[ -n "$old" ]] || { echo "bump: cannot read current version from windows/version.h" >&2; exit 1; }
 
     printf '%s\n' "$ver" > VERSION
-    sed -i "s/#define GTV_VERSION \"[^\"]*\"/#define GTV_VERSION \"$ver\"/" windows/version.h
+    sed -i -E "s/#define GTV_VERSION([[:space:]]+)\"[^\"]*\"/#define GTV_VERSION\\1\"$ver\"/" windows/version.h
+    sed -i -E "s/#define GTV_VERSION_STR([[:space:]]+)\"[^\"]*\"/#define GTV_VERSION_STR\\1\"$ver.0\"/" windows/version.h
+    sed -i -E "s/#define GTV_VERSION_CSV([[:space:]]+)[0-9,]+/#define GTV_VERSION_CSV\\1$csv/" windows/version.h
     sed -i "s/Tags like v[0-9.]*/Tags like v$ver/" windows/version.h
+    sed -i -E "s/(<assemblyIdentity version=\")[0-9.]+(\")/\\1$ver.0\\2/" windows/app.manifest
     sed -i -E "s/^FILEVERSION[ \t]+[0-9,]+/FILEVERSION     $csv/" windows/resource.rc
     sed -i -E "s/^PRODUCTVERSION[ \t]+[0-9,]+/PRODUCTVERSION  $csv/" windows/resource.rc
     sed -i -E "s/(VALUE \"(File|Product)Version\", \")[0-9.]+/\\1$ver.0/" windows/resource.rc

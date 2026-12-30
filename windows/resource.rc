@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include "resource.h"
+#include "version.h"
 
 /* The dialog strings below are UTF-8: tell windres (and rc.exe) to read
  * this file as UTF-8, otherwise Vietnamese text becomes mojibake when
@@ -141,8 +142,8 @@ BEGIN
 END
 
 1 VERSIONINFO
-FILEVERSION     0,9,46,0
-PRODUCTVERSION  0,9,46,0
+FILEVERSION     GTV_VERSION_CSV
+PRODUCTVERSION  GTV_VERSION_CSV
 FILEFLAGSMASK   0x3fL
 FILEFLAGS       0x0L
 FILEOS          0x40004L
@@ -153,14 +154,15 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "GoTV Open Source Project\0"
-            VALUE "FileDescription", "GoTV - Vietnamese Input (Native)\0"
-            VALUE "FileVersion", "0.9.46.0\0"
-            VALUE "InternalName", "gotv\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026\0"
+            VALUE "Comments",         GTV_HOMEPAGE "\0"
+            VALUE "CompanyName",      GTV_PUBLISHER "\0"
+            VALUE "FileDescription",  "GoTV - Vietnamese Input Method (Tray & Settings)\0"
+            VALUE "FileVersion",      GTV_VERSION_STR "\0"
+            VALUE "InternalName",     "gotv\0"
+            VALUE "LegalCopyright",   GTV_COPYRIGHT "\0"
             VALUE "OriginalFilename", "gotv.exe\0"
-            VALUE "ProductName", "GoTV\0"
-            VALUE "ProductVersion", "0.9.46.0\0"
+            VALUE "ProductName",      GTV_PRODUCT_NAME "\0"
+            VALUE "ProductVersion",   GTV_VERSION_STR "\0"
         END
     END
     BLOCK "VarFileInfo"
