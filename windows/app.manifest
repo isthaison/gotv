@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="0.9.57.0" processorArchitecture="*" name="io.github.isthaison.gotv" type="win32" />
+  <assemblyIdentity version="0.9.58.0" processorArchitecture="*" name="io.github.isthaison.gotv" type="win32" />
   <description>GoTV - Vietnamese Input Method (Thai Son (isthaison))</description>
   <dependency>
     <dependentAssembly>

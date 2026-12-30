@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.58" date="2026-12-30">
+      <description>
+        <p>feat: AppContainer GIF fix on Windows, Linux/macOS GIF suggestions, and pure-C11 GIF generator</p>
+      </description>
+    </release>
     <release version="0.9.57" date="2026-12-30">
       <description>
         <p>fix(windows): render animated GIFs on suggestion popup, drag-drop/multi-select GIF manager, release gotv-gifs-pack.zip and fix CI/CD</p>
