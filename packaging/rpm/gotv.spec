@@ -1,5 +1,5 @@
 Name:           gotv
-Version:        0.9.56
+Version:        0.9.57
 Release:        1%{?dist}
 Summary:        Vietnamese Telex/VNI input method for IBus
 
