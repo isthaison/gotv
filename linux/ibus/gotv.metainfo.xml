@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.0.4" date="2026-12-30">
+      <description>
+        <p>Show GIF thumbnails in Linux Settings table and add Dev GIF pack download button on Linux and macOS</p>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-12-30">
       <description>
         <p>Silent GIF clipboard copy across Linux, Windows, and macOS (no noisy notifications)</p>
