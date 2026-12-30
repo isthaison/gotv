@@ -109,6 +109,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             PCOPYDATASTRUCT pcds = (PCOPYDATASTRUCT)lParam;
             if (pcds && pcds->dwData == GTV_SUGGEST_COPYDATA_ID)
                 return gtv_suggest_overlay_handle_copydata(pcds);
+            if (pcds && pcds->dwData == GTV_GIF_PASTE_COPYDATA_ID)
+                return gtv_suggest_overlay_handle_gif_paste(pcds);
             /* Committed word from gtv_tsf.dll for the AI typo check. */
             if (pcds && pcds->dwData == GTV_AI_COPYDATA_ID && pcds->cbData > 1
                 && pcds->cbData <= 256 && pcds->lpData

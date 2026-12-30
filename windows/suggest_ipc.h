@@ -12,6 +12,7 @@
  * silently mis-reading the payload -- both sides check `version` and `cbData`,
  * so a mismatch simply drops the message. */
 #define GTV_SUGGEST_COPYDATA_ID 0x4754534FU /* 'GTSO' */
+#define GTV_GIF_PASTE_COPYDATA_ID 0x47544746U /* 'GTGF': NUL-terminated UTF-8 GIF path */
 #define GTV_SUGGEST_IPC_VERSION 2U
 #define GTV_SUGGEST_IPC_MAX_CANDIDATES 5U
 #define GTV_SUGGEST_IPC_CANDIDATE_BYTES 256U

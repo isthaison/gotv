@@ -350,8 +350,13 @@ static gboolean ibus_gotv_engine_process_key_event(IBusEngine *engine, guint key
     if(e->purpose == IBUS_INPUT_PURPOSE_PASSWORD || e->purpose == IBUS_INPUT_PURPOSE_PIN){
         return FALSE;
     }
-    // Esc: hủy preedit nếu đang gõ dở
+    // Esc: nếu đang hiện bảng gợi ý thì chỉ đóng bảng gợi ý (không xóa chữ,
+    // không chuyển phím Esc lên app tránh hủy nhầm hộp thoại).
     if(keyval == IBUS_Escape){
+        if(e->n_candidates > 0 && e->candidates){
+            hide_suggest(e, engine);
+            return TRUE;
+        }
         if(e->preedit->len > 0){
             ibus_gotv_engine_reset(e);
             IBusText *empty = ibus_text_new_from_string("");
@@ -414,10 +419,6 @@ static gboolean ibus_gotv_engine_process_key_event(IBusEngine *engine, guint key
                 ibus_lookup_table_append_candidate(table, ibus_text_new_from_string(e->candidates[i]));
             ibus_engine_update_lookup_table(engine, table, TRUE);
             g_object_unref(table);
-            return TRUE;
-        }
-        if(keyval==IBUS_Escape){
-            hide_suggest(e, engine);
             return TRUE;
         }
     }

@@ -831,6 +831,20 @@ static void broker_send(const GtvSuggestIpcPayload *payload) {
                         SMTO_ABORTIFHUNG, 500, NULL);
 }
 
+static void broker_send_gif_paste(const gchar *utf8_path) {
+    if (!utf8_path || !*utf8_path) return;
+    gsize len = strlen(utf8_path);
+    if (len == 0 || len >= 1024) return;
+    HWND tray = FindWindowA(GTV_TRAY_WINDOW_CLASS, NULL);
+    if (!tray) return;
+    COPYDATASTRUCT cds;
+    cds.dwData = (ULONG_PTR)GTV_GIF_PASTE_COPYDATA_ID;
+    cds.cbData = (DWORD)(len + 1);
+    cds.lpData = (PVOID)utf8_path;
+    SendMessageTimeoutA(tray, WM_COPYDATA, 0, (LPARAM)&cds,
+                        SMTO_ABORTIFHUNG, 500, NULL);
+}
+
 static void broker_send_hide(guint generation) {
     GtvSuggestIpcPayload payload;
     memset(&payload, 0, sizeof(payload));
@@ -1084,6 +1098,21 @@ static void accept_at(CGtvTextService *service, ITfContext *pic,
         g_free(typed);
         return;
     }
+    gchar *gif_path = NULL;
+    if (gtv_gif_parse_candidate(cand, NULL, &gif_path)) {
+        if (service && pic) {
+            service->EndComposition(pic, FALSE);
+            GtvEngine *eng = service->GetEngine();
+            if (eng) gtv_engine_reset(eng);
+        }
+        if (gif_path) {
+            broker_send_gif_paste(gif_path);
+            g_free(gif_path);
+        }
+        g_free(cand);
+        g_free(typed);
+        return;
+    }
     const gchar *space = strchr(cand, ' ');
     if (space && *(space + 1)) {
         /* Multi-word phrase: commit the whole phrase + trailing space. */
@@ -1189,8 +1218,22 @@ void gtv_suggest_on_key(CGtvTextService *service, ITfContext *pic) {
 
     gunichar first = g_utf8_get_char(buf);
     if ((first == ':' || first == ';' || first == '<' || first == '(') && len >= 2) {
-        /* Emoji prefix: instant local suggestions */
-        GPtrArray *sugs = get_emoji_suggestions(buf);
+        /* Emoji / GIF prefix: instant local suggestions ("::" = GIFs only;
+         * ":keyword" = Emoji first, then matching GIFs if slots remain). */
+        GPtrArray *sugs = NULL;
+        if (buf[0] == ':' && buf[1] == ':') {
+            sugs = get_gif_suggestions(buf);
+        } else {
+            sugs = get_emoji_suggestions(buf);
+            if (first == ':' && (!sugs || sugs->len < GTV_SUGGEST_MAX)) {
+                GPtrArray *gifs = get_gif_suggestions(buf);
+                if (gifs) {
+                    if (!sugs) sugs = g_ptr_array_new_with_free_func(g_free);
+                    collect_unique_candidates(sugs, gifs, GTV_SUGGEST_MAX);
+                    g_ptr_array_unref(gifs);
+                }
+            }
+        }
         if (sugs && sugs->len > 0) {
             gchar *snapshot[GTV_SUGGEST_MAX];
             guint n = 0;

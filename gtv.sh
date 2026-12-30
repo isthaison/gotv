@@ -392,9 +392,10 @@ mac_build_app() {
         -o "$app/MacOS/GoTV"
     cp macos/Info.plist "$app/Info.plist"
     printf 'APPL????' > "$app/PkgInfo"
-    cp data/macros.txt data/emojis.txt data/config data/dict-*.txt \
+    cp data/macros.txt data/emojis.txt data/gifs.txt data/config data/dict-*.txt \
         data/learned-corrections.txt \
         data/learned-words.txt "$app/Resources/data/"
+    mkdir -p "$app/Resources/data/gifs" && cp data/gifs/*.gif "$app/Resources/data/gifs/"
     echo "Đã build: build/macos/GoTV.app"
 }
 
@@ -636,6 +637,10 @@ cmd_install_linux() {
     install -Dm644 linux/ibus/icons/gotv-vni.svg "$DESTDIR/usr/share/gotv/icons/gotv-vni.svg"
     install -Dm644 data/macros.txt "$DESTDIR/usr/share/gotv/macros.txt"
     install -Dm644 data/emojis.txt "$DESTDIR/usr/share/gotv/emojis.txt"
+    install -Dm644 data/gifs.txt "$DESTDIR/usr/share/gotv/gifs.txt"
+    for gfile in data/gifs/*.gif; do
+        [[ -f "$gfile" ]] && install -Dm644 "$gfile" "$DESTDIR/usr/share/gotv/gifs/$(basename "$gfile")"
+    done
     install -Dm644 data/config "$DESTDIR/usr/share/gotv/config"
     for dfile in data/dict-*.txt; do
         [[ -f "$dfile" ]] && install -Dm644 "$dfile" "$DESTDIR/usr/share/gotv/$(basename "$dfile")"

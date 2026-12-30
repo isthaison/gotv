@@ -6,10 +6,22 @@
 #include "internal.h"
 #define COBJMACROS
 #include <windows.h>
+#include <commdlg.h>
 #include <d2d1.h>
 #include <dwrite.h>
 #include <shellapi.h>
 #include <glib.h>
+
+typedef struct GpImage GpImage;
+GpStatus WINAPI GdipLoadImageFromFile(const WCHAR *filename, GpImage **image);
+GpStatus WINAPI GdipDisposeImage(GpImage *image);
+GpStatus WINAPI GdipDrawImageRectI(GpGraphics *graphics, GpImage *image, INT x, INT y, INT width, INT height);
+
+enum {
+    DATA_TAB_MACRO = 0,
+    DATA_TAB_EMOJI = 1,
+    DATA_TAB_GIF   = 2
+};
 
 enum {
     HIT_DATA_NONE = 0,
@@ -20,6 +32,8 @@ enum {
     HIT_DATA_FOLDER = 14,
     HIT_DATA_CLOSE = 15,
     HIT_DATA_SCROLLBAR = 16,
+    HIT_DATA_GIF = 17,
+    HIT_DATA_PICK_GIF = 18,
     HIT_DATA_ROW_BASE = 1000
 };
 
@@ -32,7 +46,8 @@ static HWND s_hwndKey = NULL;
 static HWND s_hwndVal = NULL;
 static HFONT s_hEditFont = NULL;
 static HBRUSH s_hEditBrush = NULL;
-static gboolean s_showEmoji = FALSE;
+static int s_dataTab = DATA_TAB_MACRO;
+static GHashTable *s_gifThumbs = NULL; /* resolved utf8 path -> GpImage* */
 static int s_hoverId = HIT_DATA_NONE;
 static RECT s_listRect = {0};
 static GtvUiScrollList s_list;
@@ -56,6 +71,47 @@ static void release_d2d(void) {
     if (s_dwFactory) { IDWriteFactory_Release(s_dwFactory); s_dwFactory = NULL; }
     if (s_d2dFactory) { ID2D1Factory_Release(s_d2dFactory); s_d2dFactory = NULL; }
     s_dwFmtDpi = 0;
+}
+
+static void dispose_gp_image_cb(gpointer p) {
+    if (p) GdipDisposeImage((GpImage *)p);
+}
+
+static void clear_gif_thumbs(void) {
+    if (s_gifThumbs) {
+        g_hash_table_destroy(s_gifThumbs);
+        s_gifThumbs = NULL;
+    }
+}
+
+static GpImage *get_gif_thumb(const gchar *val) {
+    gchar *resolved = gtv_gif_resolve_path(val);
+    if (!resolved) return NULL;
+    if (!s_gifThumbs)
+        s_gifThumbs = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, dispose_gp_image_cb);
+    gpointer cached = NULL;
+    if (g_hash_table_lookup_extended(s_gifThumbs, resolved, NULL, &cached)) {
+        g_free(resolved);
+        return (GpImage *)cached;
+    }
+    gunichar2 *w = g_utf8_to_utf16(resolved, -1, NULL, NULL, NULL);
+    GpImage *img = NULL;
+    if (w) {
+        if (GdipLoadImageFromFile((const WCHAR *)w, &img) != 0) img = NULL;
+        g_free(w);
+    }
+    g_hash_table_insert(s_gifThumbs, resolved, img);
+    return img;
+}
+
+static guint data_tab_count(void) {
+    if (s_dataTab == DATA_TAB_GIF) return gtv_gif_count();
+    return gtv_table_count(s_dataTab == DATA_TAB_EMOJI);
+}
+
+static gboolean data_tab_get(guint idx, const gchar **k, const gchar **v) {
+    if (s_dataTab == DATA_TAB_GIF) return gtv_gif_get(idx, k, v);
+    return gtv_table_get(s_dataTab == DATA_TAB_EMOJI, idx, k, v);
 }
 
 static const GUID GTV_IID_IDWriteFactory = {
@@ -142,11 +198,15 @@ static void warn_msg(HWND hwnd, const gchar *utf8) {
 
 static void persist_or_warn(HWND hwnd) {
     GError *err = NULL;
-    if (!gtv_table_save(s_showEmoji, &err)) {
+    gboolean ok = (s_dataTab == DATA_TAB_GIF)
+        ? gtv_gif_save(&err)
+        : gtv_table_save(s_dataTab == DATA_TAB_EMOJI, &err);
+    if (!ok) {
         warn_msg(hwnd, err ? err->message : gtv_i18n("Không lưu được file dữ liệu.", "Could not save data file."));
         g_clear_error(&err);
         return;
     }
+    clear_gif_thumbs();
     gtv_tables_reload();
 }
 
@@ -155,7 +215,10 @@ static void on_save(HWND hwnd) {
     gchar *val = get_edit_text(s_hwndVal, 1024);
     g_strstrip(key);
     g_strstrip(val);
-    if (!gtv_table_set(s_showEmoji, key, val)) {
+    gboolean ok = (s_dataTab == DATA_TAB_GIF)
+        ? gtv_gif_set(key, val)
+        : gtv_table_set(s_dataTab == DATA_TAB_EMOJI, key, val);
+    if (!ok) {
         gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
                           gtv_i18n("Khóa/giá trị không hợp lệ (khóa không chứa dấu cách hay dấu =).",
                                    "Invalid key/value (key cannot contain spaces or '=')."),
@@ -174,8 +237,13 @@ static void on_save(HWND hwnd) {
 static void on_delete(HWND hwnd) {
     if (s_list.selected < 0) return;
     const gchar *k = NULL;
-    if (!gtv_table_get(s_showEmoji, (guint)s_list.selected, &k, NULL) || !k) return;
-    if (gtv_table_remove(s_showEmoji, k)) {
+    if (!data_tab_get((guint)s_list.selected, &k, NULL) || !k) return;
+    gchar *k_copy = g_strdup(k);
+    gboolean removed = (s_dataTab == DATA_TAB_GIF)
+        ? gtv_gif_remove(k_copy)
+        : gtv_table_remove(s_dataTab == DATA_TAB_EMOJI, k_copy);
+    g_free(k_copy);
+    if (removed) {
         persist_or_warn(hwnd);
         s_list.selected = -1;
         set_edit_text(s_hwndKey, "");
@@ -187,8 +255,60 @@ static void on_delete(HWND hwnd) {
     }
 }
 
+static void on_pick_gif(HWND hwnd) {
+    WCHAR file_buf[MAX_PATH] = {0};
+    OPENFILENAMEW ofn;
+    memset(&ofn, 0, sizeof(ofn));
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = hwnd;
+    ofn.lpstrFilter = L"Animated GIF (*.gif)\0*.gif\0All Files (*.*)\0*.*\0";
+    ofn.lpstrFile = file_buf;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (!GetOpenFileNameW(&ofn)) return;
+
+    gchar *src_u8 = g_utf16_to_utf8((const gunichar2 *)file_buf, -1, NULL, NULL, NULL);
+    if (!src_u8) return;
+    gchar *base = g_path_get_basename(src_u8);
+    gchar *gif_dir = gtv_gif_dir();
+    g_mkdir_with_parents(gif_dir, 0755);
+    gchar *dst_u8 = g_build_filename(gif_dir, base, NULL);
+
+    gchar *bytes = NULL;
+    gsize len = 0;
+    if (g_strcmp0(src_u8, dst_u8) != 0 && g_file_get_contents(src_u8, &bytes, &len, NULL)) {
+        g_file_set_contents(dst_u8, bytes, (gssize)len, NULL);
+        g_free(bytes);
+    }
+
+    set_edit_text(s_hwndVal, base);
+    gchar *cur_key = get_edit_text(s_hwndKey, 256);
+    g_strstrip(cur_key);
+    if (!*cur_key) {
+        gsize blen = strlen(base);
+        gchar *stem = (blen > 4) ? g_strndup(base, blen - 4) : g_strdup(base);
+        for (gchar *c = stem; *c; c++) {
+            if (g_ascii_isspace((guchar)*c) || *c == '=') *c = '_';
+        }
+        gchar *suggested = g_strdup_printf("::%s", stem);
+        set_edit_text(s_hwndKey, suggested);
+        g_free(suggested);
+        g_free(stem);
+    }
+    g_free(cur_key);
+    g_free(dst_u8);
+    g_free(gif_dir);
+    g_free(base);
+    g_free(src_u8);
+    on_save(hwnd);
+}
+
 static void on_folder(void) {
-    gchar *dir = gtv_user_path(g_get_user_config_dir(), NULL);
+    gchar *dir = (s_dataTab == DATA_TAB_GIF)
+        ? gtv_gif_dir()
+        : gtv_user_path(g_get_user_config_dir(), NULL);
+    if (dir && s_dataTab == DATA_TAB_GIF)
+        g_mkdir_with_parents(dir, 0755);
     gunichar2 *w = g_utf8_to_utf16(dir ? dir : "", -1, NULL, NULL, NULL);
     if (w) {
         ShellExecuteW(NULL, L"open", (LPCWSTR)w, NULL, NULL, SW_SHOWNORMAL);
@@ -230,15 +350,16 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     int pad = dsc(16, dpi);
     int y = pad;
 
-    /* Underline tabs: Macro | Emoji */
-    int tab_w = dsc(280, dpi), tab_h = dsc(34, dpi);
-    const GtvUiTabItem data_tabs[2] = {
+    /* Underline tabs: Macro | Emoji | GIF */
+    int tab_w = dsc(360, dpi), tab_h = dsc(34, dpi);
+    const GtvUiTabItem data_tabs[3] = {
         { .label = gtv_i18n("Macro (gõ tắt)", "Macro (shortcuts)"), .id = HIT_DATA_MACRO },
         { .label = "Emoji",                                         .id = HIT_DATA_EMOJI },
+        { .label = "GIF (Dev)",                                     .id = HIT_DATA_GIF   },
     };
     RECT tabs_rc = { pad, y, pad + tab_w, y + tab_h };
-    gtv_ui_draw_tabs(g, mem, pal, &s_hitList, tabs_rc, data_tabs, 2,
-                     s_showEmoji ? 1 : 0, s_hoverId, GTV_UI_TABS_UNDERLINE, f_btn, dpi);
+    gtv_ui_draw_tabs(g, mem, pal, &s_hitList, tabs_rc, data_tabs, 3,
+                     s_dataTab, s_hoverId, GTV_UI_TABS_UNDERLINE, f_btn, dpi);
     y += tab_h + dsc(12, dpi);
 
     /* List card */
@@ -253,26 +374,30 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     RECT h_k = { pad + dsc(12, dpi), y + dsc(4, dpi), pad + col_w, y + hdr_h };
     RECT h_v = { pad + col_w + dsc(8, dpi), y + dsc(4, dpi), cw - pad - dsc(12, dpi), y + hdr_h };
     gtv_ui_draw_text_u8(mem, gtv_i18n("Từ gõ", "Shortcut"), &h_k, pal->text_secondary, f_hdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    gtv_ui_draw_text_u8(mem, gtv_i18n("Nội dung", "Expansion"), &h_v, pal->text_secondary, f_hdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    gtv_ui_draw_text_u8(mem,
+                        (s_dataTab == DATA_TAB_GIF) ? gtv_i18n("Ảnh GIF", "GIF file")
+                                                    : gtv_i18n("Nội dung", "Expansion"),
+                        &h_v, pal->text_secondary, f_hdr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    int row_h = dsc(26, dpi);
+    int row_h = dsc(s_dataTab == DATA_TAB_GIF ? 36 : 26, dpi);
     int ry = y + hdr_h + dsc(4, dpi);
     int body_h = (y + list_h - dsc(8, dpi)) - ry;
     s_list.visible_rows = body_h > 0 ? (body_h / row_h) : 1;
-    s_list.total = (int)gtv_table_count(s_showEmoji);
+    s_list.total = (int)data_tab_count();
     gtv_ui_list_clamp(&s_list);
 
     RECT sb_area = { pad, ry, cw - pad - dsc(4, dpi), ry + s_list.visible_rows * row_h };
     int sb_res = gtv_ui_list_draw_scrollbar(g, pal, &s_list, &s_hitList,
                                             HIT_DATA_SCROLLBAR, s_hoverId, sb_area, dpi);
 
-    gboolean use_color_emoji = s_showEmoji && ensure_d2d(dpi, pal->text_primary);
+    gboolean use_color_emoji = (s_dataTab == DATA_TAB_EMOJI) && ensure_d2d(dpi, pal->text_primary);
 
-    /* Pass 1: draw all row backgrounds, left-column keys, and non-emoji values via GDI/GDI+ */
+    /* Pass 1: draw all row backgrounds, left-column keys, GIF thumbs, and non-emoji values via GDI/GDI+ */
+    int thumb_sz = dsc(28, dpi);
     for (int r = 0; r < s_list.visible_rows && (s_list.scroll_pos + r) < s_list.total; r++) {
         guint idx = (guint)(s_list.scroll_pos + r);
         const gchar *k = NULL, *v = NULL;
-        if (!gtv_table_get(s_showEmoji, idx, &k, &v)) continue;
+        if (!data_tab_get(idx, &k, &v)) continue;
         int row_y = ry + r * row_h;
         RECT rr = { pad + dsc(6, dpi), row_y, cw - pad - dsc(6, dpi) - sb_res, row_y + row_h };
         int hid = HIT_DATA_ROW_BASE + (int)idx;
@@ -280,7 +405,16 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         RECT rk = { rr.left + dsc(8, dpi), row_y, pad + col_w, row_y + row_h };
         RECT rv = { pad + col_w + dsc(8, dpi), row_y, rr.right - dsc(8, dpi), row_y + row_h };
         gtv_ui_draw_text_u8(mem, k ? k : "", &rk, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        if (!use_color_emoji) {
+        if (s_dataTab == DATA_TAB_GIF) {
+            int tx = rv.left;
+            int ty = row_y + (row_h - thumb_sz) / 2;
+            gtv_ui_fill_round_rect(g, (REAL)tx, (REAL)ty, (REAL)thumb_sz, (REAL)thumb_sz,
+                                   (REAL)dsc(4, dpi), pal->bg, pal->card_border);
+            GpImage *img = get_gif_thumb(v);
+            if (img) GdipDrawImageRectI(g, img, tx + 1, ty + 1, thumb_sz - 2, thumb_sz - 2);
+            rv.left += thumb_sz + dsc(8, dpi);
+            gtv_ui_draw_text_u8(mem, v ? v : "", &rv, pal->text_secondary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        } else if (!use_color_emoji) {
             gtv_ui_draw_text_u8(mem, v ? v : "", &rv, pal->text_secondary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
         gtv_ui_hit_push(&s_hitList, rr, hid, TRUE);
@@ -294,7 +428,7 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
             for (int r = 0; r < s_list.visible_rows && (s_list.scroll_pos + r) < s_list.total; r++) {
                 guint idx = (guint)(s_list.scroll_pos + r);
                 const gchar *k = NULL, *v = NULL;
-                if (!gtv_table_get(s_showEmoji, idx, &k, &v) || !v || !*v) continue;
+                if (!data_tab_get(idx, &k, &v) || !v || !*v) continue;
                 int row_y = ry + r * row_h;
                 RECT rr = { pad + dsc(6, dpi), row_y, cw - pad - dsc(6, dpi) - sb_res, row_y + row_h };
                 RECT rv = { pad + col_w + dsc(8, dpi), row_y, rr.right - dsc(8, dpi), row_y + row_h };
@@ -320,16 +454,25 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     RECT lk = { pad, row1_y, pad + lbl_w, row1_y + dsc(24, dpi) };
     RECT lv = { pad, row2_y, pad + lbl_w, row2_y + dsc(24, dpi) };
     gtv_ui_draw_text_u8(mem, gtv_i18n("Từ gõ:", "Shortcut:"), &lk, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    gtv_ui_draw_text_u8(mem, gtv_i18n("Nội dung:", "Expansion:"), &lv, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    gtv_ui_draw_text_u8(mem,
+                        (s_dataTab == DATA_TAB_GIF) ? gtv_i18n("File GIF:", "GIF file:")
+                                                    : gtv_i18n("Nội dung:", "Expansion:"),
+                        &lv, pal->text_primary, f_txt, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     /* Action buttons */
     int btn_y = ch - dsc(74, dpi);
     int btn_h = dsc(30, dpi);
-    int bw1 = dsc(92, dpi), bw2 = dsc(82, dpi), bw3 = dsc(124, dpi), bw4 = dsc(84, dpi);
+    int bw1 = dsc(84, dpi), bw2 = dsc(76, dpi), bw3 = dsc(116, dpi), bw4 = dsc(80, dpi);
+    int bw_pick = dsc(104, dpi);
     int gap = dsc(8, dpi);
     int bx = pad;
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw1, btn_y + btn_h }, gtv_i18n("Lưu", "Save"), HIT_DATA_SAVE, TRUE, TRUE, f_btn, dpi);
     bx += bw1 + gap;
+    if (s_dataTab == DATA_TAB_GIF) {
+        d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw_pick, btn_y + btn_h },
+                 gtv_i18n("Chọn GIF...", "Add GIF..."), HIT_DATA_PICK_GIF, FALSE, TRUE, f_btn, dpi);
+        bx += bw_pick + gap;
+    }
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
     bx += bw2 + gap;
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw3, btn_y + btn_h }, gtv_i18n("Mở thư mục", "Open folder"), HIT_DATA_FOLDER, FALSE, TRUE, f_btn, dpi);
@@ -338,6 +481,11 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     RECT note_rc = { pad, ch - dsc(36, dpi), cw - pad, ch - dsc(8, dpi) };
     if (s_toast.visible) {
         gtv_ui_draw_toast(g, mem, pal, &s_toast, note_rc, f_sub, dpi);
+    } else if (s_dataTab == DATA_TAB_GIF) {
+        gtv_ui_draw_text_u8(mem,
+                            gtv_i18n("Gõ ::tên (vd ::lgtm, ::shipit, ::bug) rồi nhấn Tab để dán ảnh GIF động vào Zalo, Telegram, Discord, Trình duyệt.",
+                                     "Type ::name (e.g. ::lgtm, ::shipit, ::bug) then press Tab to paste animated GIFs into Zalo, Telegram, Discord, or browsers."),
+                            &note_rc, pal->text_muted, f_sub, DT_LEFT | DT_WORDBREAK);
     } else {
         gtv_ui_draw_text_u8(mem, gtv_i18n("Thay đổi lưu vào file riêng của bạn. App đang mở phải khởi động lại mới nhận bảng mới.",
                                           "Changes are saved to your personal file. Open apps must be restarted to reload the new table."),
@@ -473,10 +621,11 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             if (gtv_ui_list_sb_up(&s_list)) return 0;
             POINT pt = { (short)LOWORD(lParam), (short)HIWORD(lParam) };
             int hid = d_find_hit(pt);
-            if (hid == HIT_DATA_MACRO || hid == HIT_DATA_EMOJI) {
-                gboolean emoji = (hid == HIT_DATA_EMOJI);
-                if (emoji != s_showEmoji) {
-                    s_showEmoji = emoji;
+            if (hid == HIT_DATA_MACRO || hid == HIT_DATA_EMOJI || hid == HIT_DATA_GIF) {
+                int tab = (hid == HIT_DATA_GIF) ? DATA_TAB_GIF
+                        : (hid == HIT_DATA_EMOJI) ? DATA_TAB_EMOJI : DATA_TAB_MACRO;
+                if (tab != s_dataTab) {
+                    s_dataTab = tab;
                     gtv_ui_list_reset(&s_list);
                     set_edit_text(s_hwndKey, "");
                     set_edit_text(s_hwndVal, "");
@@ -484,6 +633,8 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 }
             } else if (hid == HIT_DATA_SAVE) {
                 on_save(hwnd);
+            } else if (hid == HIT_DATA_PICK_GIF) {
+                on_pick_gif(hwnd);
             } else if (hid == HIT_DATA_DELETE) {
                 on_delete(hwnd);
             } else if (hid == HIT_DATA_FOLDER) {
@@ -493,7 +644,7 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             } else if (hid >= HIT_DATA_ROW_BASE) {
                 int idx = hid - HIT_DATA_ROW_BASE;
                 const gchar *k = NULL, *v = NULL;
-                if (gtv_table_get(s_showEmoji, (guint)idx, &k, &v)) {
+                if (data_tab_get((guint)idx, &k, &v)) {
                     s_list.selected = idx;
                     set_edit_text(s_hwndKey, k ? k : "");
                     set_edit_text(s_hwndVal, v ? v : "");
@@ -514,6 +665,7 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
             s_hwndData = NULL;
             s_hwndKey = NULL;
             s_hwndVal = NULL;
+            clear_gif_thumbs();
             release_d2d();
             if (s_hEditFont) { DeleteObject(s_hEditFont); s_hEditFont = NULL; }
             if (s_hEditBrush) { DeleteObject(s_hEditBrush); s_hEditBrush = NULL; }
@@ -541,14 +693,14 @@ void gtv_data_show(HWND parent) {
     RegisterClassExW(&wc);
 
     UINT dpi = gtv_ui_dpi(NULL);
-    int w = dsc(560, dpi), h = dsc(520, dpi);
+    int w = dsc(580, dpi), h = dsc(520, dpi);
     int x = 0, y = 0;
     gtv_ui_center_rect(w, h, &x, &y);
 
     RECT wr = { 0, 0, w, h };
     AdjustWindowRectEx(&wr, WS_OVERLAPPEDWINDOW, FALSE, 0);
 
-    s_showEmoji = FALSE;
+    s_dataTab = DATA_TAB_MACRO;
     gtv_ui_list_reset(&s_list);
     s_hoverId = HIT_DATA_NONE;
     gunichar2 *wtitle = g_utf8_to_utf16(gtv_i18n("GoTV — Dữ liệu", "GoTV — Data"), -1, NULL, NULL, NULL);

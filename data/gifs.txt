@@ -1,0 +1,29 @@
+# GoTV bundled Developer GIF shortcuts (type ::keyword or :keyword on Windows)
+# Users can customize or add their own *.gif files in %APPDATA%\gotv\gifs\
+::lgtm=lgtm.gif
+::ok=lgtm.gif
+::approve=lgtm.gif
+::shipit=shipit.gif
+::ship=shipit.gif
+::deploy=shipit.gif
+::bug=bug.gif
+::fix=bug.gif
+::404=bug.gif
+::fire=fire.gif
+::prod=fire.gif
+::fine=fire.gif
+::coffee=coffee.gif
+::code=coffee.gif
+::build=build.gif
+::ci=build.gif
+::compile=build.gif
+::merge=merge.gif
+::git=merge.gif
+::pr=merge.gif
+::party=party.gif
+::done=party.gif
+::tada=party.gif
+::review=review.gif
+::eyes=review.gif
+::loading=loading.gif
+::wait=loading.gif

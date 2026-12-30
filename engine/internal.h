@@ -63,6 +63,15 @@ gchar* expand_macro(const char *word);
 gchar* expand_emoji(const char *word);
 gchar* expand_word(const char *word);
 GPtrArray* get_emoji_suggestions(const char *prefix);
+GPtrArray* get_gif_suggestions(const char *prefix);
+gboolean gtv_gif_parse_candidate(const gchar *cand, gchar **out_label, gchar **out_path);
+gchar *gtv_gif_dir(void);
+gchar *gtv_gif_resolve_path(const gchar *value);
+guint gtv_gif_count(void);
+gboolean gtv_gif_get(guint i, const gchar **key, const gchar **value);
+gboolean gtv_gif_set(const gchar *key, const gchar *value);
+gboolean gtv_gif_remove(const gchar *key);
+gboolean gtv_gif_save(GError **error);
 void gtv_tables_reload(void);
 /* Runtime macro/emoji table management (Settings data UI). Counts/getters
  * read the merged table; set/remove edit memory; save writes the whole

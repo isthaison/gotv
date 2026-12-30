@@ -851,6 +851,60 @@ static void test_table_manage(void) {
     g_free(orig);
     g_free(upath);
     gtv_tables_reload();
+
+    /* GIF shortcut table + folder auto-discovery + candidate token parsing */
+    gchar *gif_dir = gtv_gif_dir();
+    g_mkdir_with_parents(gif_dir, 0755);
+    gchar *cat_gif = g_build_filename(gif_dir, "happy_cat.gif", NULL);
+    gchar *ok_gif = g_build_filename(gif_dir, "ok.gif", NULL);
+    static const guint8 k_min_gif[] = "GIF89a\x01\x00\x01\x00\x00\x00\x00;";
+    g_assert_true(g_file_set_contents(cat_gif, (const gchar *)k_min_gif, sizeof(k_min_gif) - 1, NULL));
+    g_assert_true(g_file_set_contents(ok_gif, (const gchar *)k_min_gif, sizeof(k_min_gif) - 1, NULL));
+    gtv_tables_reload();
+
+    g_assert_cmpuint(gtv_gif_count(), >=, 2);
+    g_assert_true(gtv_gif_set("vui", "happy_cat.gif"));
+    g_assert_true(gtv_gif_save(&err));
+    g_assert_no_error(err);
+
+    GPtrArray *gs = get_gif_suggestions("::vu");
+    g_assert_nonnull(gs);
+    g_assert_cmpuint(gs->len, ==, 1);
+    gchar *lbl = NULL, *rpath = NULL;
+    g_assert_true(gtv_gif_parse_candidate(g_ptr_array_index(gs, 0), &lbl, &rpath));
+    g_assert_cmpstr(lbl, ==, "::vui");
+    g_assert_cmpstr(rpath, ==, cat_gif);
+    g_free(lbl);
+    g_free(rpath);
+    g_ptr_array_unref(gs);
+
+    GPtrArray *all_gs = get_gif_suggestions("::");
+    g_assert_nonnull(all_gs);
+    g_assert_cmpuint(all_gs->len, >=, 2);
+    g_ptr_array_unref(all_gs);
+
+    /* Bundled dev GIFs (::lgtm, ::shipit, ::bug...) also resolve out of the box */
+    GPtrArray *dev_gs = get_gif_suggestions("::lgtm");
+    g_assert_nonnull(dev_gs);
+    g_assert_cmpuint(dev_gs->len, >=, 1);
+    gchar *dlbl = NULL, *dpath = NULL;
+    g_assert_true(gtv_gif_parse_candidate(g_ptr_array_index(dev_gs, 0), &dlbl, &dpath));
+    g_assert_cmpstr(dlbl, ==, "::lgtm");
+    g_assert_true(g_str_has_suffix(dpath, "lgtm.gif"));
+    g_assert_true(g_file_test(dpath, G_FILE_TEST_IS_REGULAR));
+    g_free(dlbl);
+    g_free(dpath);
+    g_ptr_array_unref(dev_gs);
+
+    gchar *user_gifs_txt = gtv_user_path(g_get_user_config_dir(), "gifs.txt");
+    g_remove(user_gifs_txt);
+    g_free(user_gifs_txt);
+    g_remove(cat_gif);
+    g_remove(ok_gif);
+    g_free(cat_gif);
+    g_free(ok_gif);
+    g_free(gif_dir);
+    gtv_tables_reload();
 }
 
 static void test_brand_migration(void) {
