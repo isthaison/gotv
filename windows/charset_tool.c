@@ -271,6 +271,26 @@ static void reload_library_fonts(CharsetPane *s) {
 }
 
 /* ---- Missing glyph check & preview fonts ---- */
+static HFONT make_preview_font(const gchar *font_name, gint charset, UINT dpi) {
+    LOGFONTW lf = {0};
+    lf.lfHeight = -gtv_ui_scale(14, dpi);
+    lf.lfWeight = FW_NORMAL;
+    /* Legacy TCVN3/VNI fonts do not advertise VIETNAMESE_CHARSET; forcing it
+     * makes GDI substitute another face or render garbled glyphs. */
+    lf.lfCharSet = (charset == GTV_CHARSET_TCVN3 || charset == GTV_CHARSET_VNI)
+        ? ANSI_CHARSET : DEFAULT_CHARSET;
+    lf.lfQuality = CLEARTYPE_QUALITY;
+    lf.lfPitchAndFamily = DEFAULT_PITCH | FF_SWISS;
+    gunichar2 *face = ct_wide((font_name && *font_name) ? font_name : "Segoe UI");
+    if (face) {
+        lstrcpynW(lf.lfFaceName, (LPCWSTR)face, LF_FACESIZE);
+        g_free(face);
+    } else {
+        lstrcpynW(lf.lfFaceName, L"Segoe UI", LF_FACESIZE);
+    }
+    return CreateFontIndirectW(&lf);
+}
+
 static gint count_missing_glyphs(CharsetPane *s, const gchar *font_name, gint charset) {
     if (!font_name || !*font_name || charset < 0 || charset > GTV_CHARSET_VIQR || charset == GTV_CHARSET_VIQR)
         return 0;
@@ -298,9 +318,7 @@ static gint count_missing_glyphs(CharsetPane *s, const gchar *font_name, gint ch
     if (sample && s->parent) {
         HDC dc = GetDC(s->parent);
         if (dc) {
-            gunichar2 *face = ct_wide(font_name);
-            HFONT hf = gtv_ui_make_font_face(14, FW_NORMAL, gtv_ui_dpi(s->parent), (const wchar_t *)face);
-            g_free(face);
+            HFONT hf = make_preview_font(font_name, charset, gtv_ui_dpi(s->parent));
             if (hf) {
                 HGDIOBJ old = SelectObject(dc, hf);
                 int len = (int)wcslen(sample);
@@ -348,9 +366,7 @@ static void update_preview_fonts_and_status(CharsetPane *s) {
     if (!s->parent) return;
     UINT dpi = gtv_ui_dpi(s->parent);
     if (s->input_hwnd) {
-        gunichar2 *face = ct_wide(s->src_font_name ? s->src_font_name : "Segoe UI");
-        HFONT hf = gtv_ui_make_font_face(14, FW_NORMAL, dpi, (const wchar_t *)face);
-        g_free(face);
+        HFONT hf = make_preview_font(s->src_font_name, s->src_charset, dpi);
         if (hf) {
             HFONT old = s->input_font;
             s->input_font = hf;
@@ -359,9 +375,7 @@ static void update_preview_fonts_and_status(CharsetPane *s) {
         }
     }
     if (s->output_hwnd) {
-        gunichar2 *face = ct_wide(s->dst_font_name ? s->dst_font_name : "Segoe UI");
-        HFONT hf = gtv_ui_make_font_face(14, FW_NORMAL, dpi, (const wchar_t *)face);
-        g_free(face);
+        HFONT hf = make_preview_font(s->dst_font_name, s->dst_charset, dpi);
         if (hf) {
             HFONT old = s->output_font;
             s->output_font = hf;
@@ -552,6 +566,56 @@ static void ensure_edits(CharsetPane *s, HWND parent) {
         update_preview_fonts_and_status(s);
 }
 
+static void convert_input_to_output(CharsetPane *s, HWND parent, gboolean show_toast) {
+    if (!s->input_hwnd || !s->output_hwnd) return;
+    gint len = GetWindowTextLengthW(s->input_hwnd);
+    if (len == 0) {
+        SetWindowTextW(s->output_hwnd, L"");
+        return;
+    }
+    wchar_t *in_w = g_new0(wchar_t, (gsize)len + 1);
+    GetWindowTextW(s->input_hwnd, in_w, len + 1);
+    gchar *u8 = g_utf16_to_utf8((const gunichar2 *)in_w, len, NULL, NULL, NULL);
+    g_free(in_w);
+    if (!u8) {
+        if (show_toast)
+            gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,
+                              ct_tr("Văn bản nguồn không hợp lệ.", "Invalid source text."),
+                              GTV_UI_TOAST_ERROR, 2500);
+        return;
+    }
+    gchar *conv = gtv_charset_convert_between_utf8(u8, s->src_charset, s->dst_charset);
+    g_free(u8);
+    if (!conv) {
+        if (show_toast)
+            gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,
+                              ct_tr("Không thể chuyển đổi văn bản.", "Could not convert text."),
+                              GTV_UI_TOAST_ERROR, 2500);
+        return;
+    }
+    gunichar2 *out_w = ct_wide(conv);
+    g_free(conv);
+    if (out_w) {
+        SetWindowTextW(s->output_hwnd, (LPCWSTR)out_w);
+        g_free(out_w);
+    }
+    if (show_toast)
+        gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,
+                          ct_tr("Đã chuyển đổi văn bản.", "Text converted."),
+                          GTV_UI_TOAST_SUCCESS, 2000);
+}
+
+static void position_edit_if_changed(HWND edit, HWND parent, RECT rc) {
+    RECT cur = {0};
+    GetWindowRect(edit, &cur);
+    MapWindowPoints(NULL, parent, (LPPOINT)&cur, 2);
+    if (!EqualRect(&cur, &rc)) {
+        SetWindowPos(edit, NULL, rc.left, rc.top,
+                     rc.right - rc.left, rc.bottom - rc.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+}
+
 static void sync_edits_visibility(CharsetPane *s, gboolean visible, RECT in_rc, RECT out_rc) {
     if (!s->input_hwnd || !s->output_hwnd) return;
     if (!visible || s->font_dd.open) {
@@ -559,12 +623,10 @@ static void sync_edits_visibility(CharsetPane *s, gboolean visible, RECT in_rc, 
         if (IsWindowVisible(s->output_hwnd)) ShowWindow(s->output_hwnd, SW_HIDE);
         return;
     }
-    MoveWindow(s->input_hwnd, in_rc.left, in_rc.top,
-               in_rc.right - in_rc.left, in_rc.bottom - in_rc.top, TRUE);
-    MoveWindow(s->output_hwnd, out_rc.left, out_rc.top,
-               out_rc.right - out_rc.left, out_rc.bottom - out_rc.top, TRUE);
-    if (!IsWindowVisible(s->input_hwnd)) ShowWindow(s->input_hwnd, SW_SHOW);
-    if (!IsWindowVisible(s->output_hwnd)) ShowWindow(s->output_hwnd, SW_SHOW);
+    position_edit_if_changed(s->input_hwnd, s->parent, in_rc);
+    position_edit_if_changed(s->output_hwnd, s->parent, out_rc);
+    if (!IsWindowVisible(s->input_hwnd)) ShowWindow(s->input_hwnd, SW_SHOWNA);
+    if (!IsWindowVisible(s->output_hwnd)) ShowWindow(s->output_hwnd, SW_SHOWNA);
 }
 
 /* ---- Public lifecycle ---- */
@@ -977,6 +1039,7 @@ gboolean gtv_charset_pane_handle_hit(HWND parent, int id) {
         g_free(s->src_font_name);
         s->src_font_name = resolve_charset_font(s, s->src_charset);
         update_preview_fonts_and_status(s);
+        convert_input_to_output(s, parent, FALSE);
         InvalidateRect(parent, NULL, FALSE);
         return TRUE;
     }
@@ -985,6 +1048,7 @@ gboolean gtv_charset_pane_handle_hit(HWND parent, int id) {
         g_free(s->dst_font_name);
         s->dst_font_name = resolve_charset_font(s, s->dst_charset);
         update_preview_fonts_and_status(s);
+        convert_input_to_output(s, parent, FALSE);
         InvalidateRect(parent, NULL, FALSE);
         return TRUE;
     }
@@ -1033,32 +1097,7 @@ gboolean gtv_charset_pane_handle_hit(HWND parent, int id) {
         return TRUE;
     }
     if (id == HIT_CT_CONVERT) {
-        gint len = s->input_hwnd ? GetWindowTextLengthW(s->input_hwnd) : 0;
-        wchar_t *in_w = g_new0(wchar_t, (gsize)len + 1);
-        if (s->input_hwnd) GetWindowTextW(s->input_hwnd, in_w, len + 1);
-        gchar *u8 = g_utf16_to_utf8((const gunichar2 *)in_w, len, NULL, NULL, NULL);
-        g_free(in_w);
-        if (!u8) {
-            gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,
-                              ct_tr("Văn bản nguồn không hợp lệ.", "Invalid source text."),
-                              GTV_UI_TOAST_ERROR, 2500);
-            return TRUE;
-        }
-        gchar *conv = gtv_charset_convert_between_utf8(u8, s->src_charset, s->dst_charset);
-        g_free(u8);
-        if (!conv) {
-            gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,
-                              ct_tr("Không thể chuyển đổi văn bản.", "Could not convert text."),
-                              GTV_UI_TOAST_ERROR, 2500);
-            return TRUE;
-        }
-        gunichar2 *out_w = ct_wide(conv);
-        g_free(conv);
-        if (s->output_hwnd && out_w) SetWindowTextW(s->output_hwnd, (LPCWSTR)out_w);
-        g_free(out_w);
-        gtv_ui_toast_show(&s->toast, parent, TIMER_CT_TOAST,
-                          ct_tr("Đã chuyển đổi văn bản.", "Text converted."),
-                          GTV_UI_TOAST_SUCCESS, 2000);
+        convert_input_to_output(s, parent, TRUE);
         return TRUE;
     }
     if (id == HIT_CT_SWAP) {
@@ -1270,6 +1309,10 @@ gboolean gtv_charset_pane_keydown(HWND parent, WPARAM vk) {
 
 gboolean gtv_charset_pane_command(HWND parent, WPARAM wp) {
     if (!s_ct.initialized) return FALSE;
+    if (LOWORD(wp) == IDC_CT_INPUT_EDIT && HIWORD(wp) == EN_CHANGE) {
+        convert_input_to_output(&s_ct, parent, FALSE);
+        return TRUE;
+    }
     if (gtv_ui_dropdown_handle_command(&s_ct.font_dd, wp)) {
         InvalidateRect(parent, NULL, FALSE);
         return TRUE;
