@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.59" date="2026-12-30">
+      <description>
+        <p>feat(windows): download update installer to %TEMP% and open installer UI with browser fallback</p>
+      </description>
+    </release>
     <release version="0.9.58" date="2026-12-30">
       <description>
         <p>feat: AppContainer GIF fix on Windows, Linux/macOS GIF suggestions, and pure-C11 GIF generator</p>
