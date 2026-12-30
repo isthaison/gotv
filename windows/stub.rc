@@ -35,6 +35,7 @@ BEGIN
             VALUE "FileVersion",      GTV_STUB_VERSION ".0.0.0\0"
             VALUE "InternalName",     "gtv_tsf\0"
             VALUE "LegalCopyright",   GTV_COPYRIGHT "\0"
+            VALUE "LegalTrademarks",  GTV_TRADEMARKS "\0"
             VALUE "OriginalFilename", "gtv_tsf.dll\0"
             VALUE "ProductName",      GTV_PRODUCT_NAME "\0"
             VALUE "ProductVersion",   GTV_STUB_VERSION ".0.0.0\0"

@@ -19,10 +19,10 @@ AppId={#AppId}
 AppName=GoTV
 AppVersion={#AppVersion}
 VersionInfoVersion={#AppVerNum}
-VersionInfoCompany=GoTiengViet (Thai Son - isthaison)
+VersionInfoCompany=GoTiengViet
 VersionInfoDescription=GoTV - Vietnamese Input Method Installer
 VersionInfoTextVersion={#AppVersion}
-VersionInfoCopyright=Copyright (C) 2026 GoTiengViet / Thai Son (isthaison). GPL-3.0
+VersionInfoCopyright=Copyright (C) 2026 GoTiengViet (isthaison). GPL-3.0
 VersionInfoProductName=GoTV - Vietnamese Input Method
 VersionInfoProductVersion={#AppVerNum}
 VersionInfoProductTextVersion={#AppVersion}
@@ -32,10 +32,11 @@ VersionInfoOriginalFileName=gotv-{#AppVersion}-x64-store-setup.exe
 VersionInfoOriginalFileName=gotv-{#AppVersion}-x64-setup.exe
 #endif
 AppVerName=GoTV {#AppVersion}
-AppPublisher=GoTiengViet (Thai Son - isthaison)
+AppPublisher=GoTiengViet
 AppPublisherURL=https://github.com/isthaison/gotv
-AppSupportURL=https://github.com/isthaison/gotv
+AppSupportURL=https://github.com/isthaison/gotv/issues
 AppUpdatesURL=https://github.com/isthaison/gotv/releases
+AppReadmeFile=https://github.com/isthaison/gotv#readme
 DefaultDirName={localappdata}\Programs\GoTV
 ; Same AppId keeps the existing install root/stub on upgrades.
 UsePreviousAppDir=yes

@@ -160,6 +160,7 @@ BEGIN
             VALUE "FileVersion",      GTV_VERSION_STR "\0"
             VALUE "InternalName",     "gotv\0"
             VALUE "LegalCopyright",   GTV_COPYRIGHT "\0"
+            VALUE "LegalTrademarks",  GTV_TRADEMARKS "\0"
             VALUE "OriginalFilename", "gotv.exe\0"
             VALUE "ProductName",      GTV_PRODUCT_NAME "\0"
             VALUE "ProductVersion",   GTV_VERSION_STR "\0"
