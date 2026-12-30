@@ -20,7 +20,6 @@
 
 #define GTV_SUGGEST_OVERLAY_CLASS L"GoTVSuggestionOverlay"
 #define IDT_OVERLAY_GIF_ANIM  1
-#define IDT_OVERLAY_GIF_PASTE 2
 
 /* Additional GDI+ flat C API prototypes for animated GIF thumbnails */
 typedef struct GpImage GpImage;
@@ -644,23 +643,6 @@ static LRESULT CALLBACK overlay_wndproc(HWND hwnd, UINT message,
                 overlay_tick_gif_anim(hwnd);
                 return 0;
             }
-            if (wparam == IDT_OVERLAY_GIF_PASTE) {
-                KillTimer(hwnd, IDT_OVERLAY_GIF_PASTE);
-                INPUT inp[4];
-                memset(inp, 0, sizeof(inp));
-                inp[0].type = INPUT_KEYBOARD;
-                inp[0].ki.wVk = VK_CONTROL;
-                inp[1].type = INPUT_KEYBOARD;
-                inp[1].ki.wVk = 'V';
-                inp[2].type = INPUT_KEYBOARD;
-                inp[2].ki.wVk = 'V';
-                inp[2].ki.dwFlags = KEYEVENTF_KEYUP;
-                inp[3].type = INPUT_KEYBOARD;
-                inp[3].ki.wVk = VK_CONTROL;
-                inp[3].ki.dwFlags = KEYEVENTF_KEYUP;
-                SendInput(4, inp, sizeof(INPUT));
-                return 0;
-            }
             break;
         case WM_PAINT:
             overlay_paint(hwnd);
@@ -868,9 +850,13 @@ BOOL gtv_suggest_overlay_handle_gif_paste(const COPYDATASTRUCT *copydata) {
     if (placed) {
         overlay_stop_anim_timer();
         ShowWindow(s_overlay.hwnd, SW_HIDE);
-        /* Defer Ctrl+V by 50ms via a one-shot timer so WM_COPYDATA returns
-         * first and the host app's UI thread unblocks before receiving paste. */
-        SetTimer(s_overlay.hwnd, IDT_OVERLAY_GIF_PASTE, 50, NULL);
+        /* Standard Windows copy semantics: the GIF is on the clipboard and the
+         * user pastes it with Ctrl+V. Never synthesize Ctrl+V via SendInput
+         * here (combining WM_COPYDATA + CF_HDROP + SendInput triggers Symantec). */
+        gtv_update_disown_balloon();
+        gtv_tray_balloon_force(gtv_i18n("GoTV — GIF", "GoTV — GIF"),
+                               gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                        "GIF copied. Press Ctrl+V to paste."));
     }
     return placed;
 }
