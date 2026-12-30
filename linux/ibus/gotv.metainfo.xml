@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.60" date="2026-12-30">
+      <description>
+        <p>feat(windows): auto-paste selected GIF into focused input via deferred 50ms Ctrl+V</p>
+      </description>
+    </release>
     <release version="0.9.59" date="2026-12-30">
       <description>
         <p>feat(windows): download update installer to %TEMP% and open installer UI with browser fallback</p>
