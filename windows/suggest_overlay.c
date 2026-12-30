@@ -1,6 +1,8 @@
 #include "suggest_overlay.h"
 #include "engine.h"
 #include "suggest_ipc.h"
+#include "tray.h"
+#include "update.h"
 #include "win_ui.h"
 
 #define COBJMACROS
@@ -18,7 +20,6 @@
 
 #define GTV_SUGGEST_OVERLAY_CLASS L"GoTVSuggestionOverlay"
 #define IDT_OVERLAY_GIF_ANIM  1
-#define IDT_OVERLAY_GIF_PASTE 2
 
 /* Additional GDI+ flat C API prototypes for animated GIF thumbnails */
 typedef struct GpImage GpImage;
@@ -599,23 +600,6 @@ static void overlay_tick_gif_anim(HWND hwnd) {
         InvalidateRect(hwnd, NULL, FALSE);
 }
 
-/* Paste the GIF that was just placed on the clipboard into the focused app. */
-static void overlay_send_ctrl_v(void) {
-    INPUT inputs[4];
-    memset(inputs, 0, sizeof(inputs));
-    inputs[0].type = INPUT_KEYBOARD;
-    inputs[0].ki.wVk = VK_CONTROL;
-    inputs[1].type = INPUT_KEYBOARD;
-    inputs[1].ki.wVk = 'V';
-    inputs[2].type = INPUT_KEYBOARD;
-    inputs[2].ki.wVk = 'V';
-    inputs[2].ki.dwFlags = KEYEVENTF_KEYUP;
-    inputs[3].type = INPUT_KEYBOARD;
-    inputs[3].ki.wVk = VK_CONTROL;
-    inputs[3].ki.dwFlags = KEYEVENTF_KEYUP;
-    SendInput(4, inputs, sizeof(INPUT));
-}
-
 static LRESULT CALLBACK overlay_wndproc(HWND hwnd, UINT message,
                                         WPARAM wparam, LPARAM lparam) {
     switch (message) {
@@ -627,11 +611,6 @@ static LRESULT CALLBACK overlay_wndproc(HWND hwnd, UINT message,
         case WM_TIMER:
             if (wparam == IDT_OVERLAY_GIF_ANIM) {
                 overlay_tick_gif_anim(hwnd);
-                return 0;
-            }
-            if (wparam == IDT_OVERLAY_GIF_PASTE) {
-                KillTimer(hwnd, IDT_OVERLAY_GIF_PASTE);
-                overlay_send_ctrl_v();
                 return 0;
             }
             break;
@@ -672,7 +651,6 @@ BOOL gtv_suggest_overlay_init(HINSTANCE instance, HWND owner) {
 
 void gtv_suggest_overlay_cleanup(void) {
     if (s_overlay.hwnd) {
-        KillTimer(s_overlay.hwnd, IDT_OVERLAY_GIF_PASTE);
         overlay_clear_all_gifs();
         gtv_ui_unregister_themed_window(s_overlay.hwnd);
         if (IsWindow(s_overlay.hwnd)) DestroyWindow(s_overlay.hwnd);
@@ -842,9 +820,12 @@ BOOL gtv_suggest_overlay_handle_gif_paste(const COPYDATASTRUCT *copydata) {
     if (placed) {
         overlay_stop_anim_timer();
         ShowWindow(s_overlay.hwnd, SW_HIDE);
-        /* Defer Ctrl+V slightly so TSF OnKeyDown(VK_TAB) finishes cancelling
-         * the ::keyword composition before the target app receives Paste. */
-        SetTimer(s_overlay.hwnd, IDT_OVERLAY_GIF_PASTE, 45, NULL);
+        /* Standard Windows copy semantics: the GIF is on the clipboard and the
+         * user pastes it with Ctrl+V. No synthesized keystrokes. */
+        gtv_update_disown_balloon();
+        gtv_tray_balloon_force(gtv_i18n("GoTV — GIF", "GoTV — GIF"),
+                               gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                        "GIF copied. Press Ctrl+V to paste."));
     }
     return placed;
 }
