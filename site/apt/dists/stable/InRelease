@@ -4,36 +4,36 @@ Hash: SHA512
 Architectures: amd64
 Codename: stable
 Components: main
-Date: Wed, 30 Dec 2026 11:28:33 +0000
+Date: Wed, 30 Dec 2026 11:33:18 +0000
 Description: GoTV - bo go tieng Viet cho Linux
 Label: GoTV
 Origin: GoTV
 Suite: stable
 MD5Sum:
- 086f79e779142ed9128af2edc3683514             1454 main/binary-amd64/Packages
- 2facb27b5fbaa19701b1bbbbe6ae2fab              761 main/binary-amd64/Packages.gz
+ 81ad83c8925a7633e8a0f37ab44dcebb             1449 main/binary-amd64/Packages
+ 91e20d342ba630e9d89ca7abb682ece0              760 main/binary-amd64/Packages.gz
 SHA1:
- 8a4010053a92faf9a3d073515d10886425f98c89             1454 main/binary-amd64/Packages
- a6498bac3b2208e8f8ea33300bca26e4fef01465              761 main/binary-amd64/Packages.gz
+ 8d8b983b8e3c17e1225a1c121f7b80650976a754             1449 main/binary-amd64/Packages
+ b52c379ecadd313b90cf6350742cfcc5ba80d7f9              760 main/binary-amd64/Packages.gz
 SHA256:
- b23713c7ea9eadc45a6ea9c242a90a822fdc23f15f29191d1481169fbfacac66             1454 main/binary-amd64/Packages
- 25048bb5d1b5c644459896f0d216ccd0d81c9d5d9d80188c055a7b666229ed39              761 main/binary-amd64/Packages.gz
+ a083d9e9caac448b6f09ead0b6786ab6c41139db0c381c53b5a32ea84ad39227             1449 main/binary-amd64/Packages
+ bcc1c02f554edf956b70a1502bcce6e5ff5c11996b8e2c287ce8c0ad88205e3e              760 main/binary-amd64/Packages.gz
 SHA512:
- 8fb3f7b15c096d3ad0b53dc6f331b51e4c1dde992b2dcf4312d8a9998a6cbfbb4b1433c1f1d2521a480ea541d3b26911a50fe6c3b2aaf79d449c8ad7ce26288d             1454 main/binary-amd64/Packages
- aa4dc6be3eb5e91520712291a82fdd68acfb1df147a9d1c0878e551d55f94a848c1f875637d06ceede03da4e1291e4267bd4eb08189451ab814e14368c6ea25a              761 main/binary-amd64/Packages.gz
+ 443406dca005afc1513f3af417657afb5a602c6f63a269378c764e598e64201d3ec75399acdf7fe19d817a520d098c0a03965f4858bcf2284bad6b9c9652568c             1449 main/binary-amd64/Packages
+ 2e66687e9ddfe5e2bc6ce630b5b3a0f58fc0881f7c76b98e5904fffcb20c1de530fe99ebb163d31f8f4e4faf60a35d39c09e9ab8bd3225753237f8c1d1aa4cf7              760 main/binary-amd64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEE28cwgfgN7lRTbJ3nbYIXCU6wTJwFAms06uEACgkQbYIXCU6w
-TJx2zA//d6/iy52DYCLBKCqq59SwmrVrOR0MBxV01h2Z8pIdlX7vdAsohMKj5YfK
-kaSNsVHxQdqOeGxEyaUcJCp7qIDs2Tv+OB8ajQBsC3hhQkmFjXcIGHGXorgHOk2F
-uYoV3ndMuh6LXMQzi3jBzTTeyL03q3rLiO7j6fzImWaoU5sdKAXgHex3y9pA1l1b
-p082wNAX2uct+KxW2Rc6QAC1mPogvjzn5eOXc7LhJAVR8GwkMNhXIWqGuPMnfhSo
-dgcDuB45i8tUsKFonew/A+amw7C2Jjs5qscxSUffDR0sMyWD61be7MoghWbUcR3w
-5LNmwAa8dbf4iWudD6l30jIlyM7wZW8LsW+Ul+SRC9v10GGFghlz4zQlNjDogUr3
-k/3xpjC23hXjMEIJhiVJ2yRps1569LSl8fEYBfapVdG1RG4b8N6gBEwZAPhAF7so
-VQoFDq6u9ZLfsN8je3HBIVIjpUSEtSgrZV44O9dYTuwl7Mtislkoeq24DtzHaSPm
-StnvKaaIL7ZGRaDtCUufvZ9x/PWh8DkzD9Vlj/IlitPDMbtoR4pOYIYwvsFCm409
-FDOjLOvHi5ocW+JVAGw3Rq9kyzztRzvgUuk6dbQgEBHNgzNr8mU1WI/8X2qZLi/Z
-1LbSgRm0JoLo3BaD4yK0f7dUOY88ANCbNpOj9os3EMK43A0rfwo=
-=dc3J
+iQIzBAEBCgAdFiEE28cwgfgN7lRTbJ3nbYIXCU6wTJwFAms06/4ACgkQbYIXCU6w
+TJy13BAAj5HiMz1FGVlSG6EXye0yZNRcdHflt7atNxBS/JIV08SGav32vwWCo4fb
+IZIk/LGTb06jG0RAsL1sbns+Q/+ufv1hGNLO8aJBl/Nemm/8191SOs9e8S+EYnn+
+GjlLEAOFJ7WJMxe0YToya48ft/7MhFkpNeJxcQgO7BVEASDT0+XuwiDCUBQwgtW5
+uBumt8U0JLcH8CFL6QqYJZ6xQtNXs+mrXUhVeB50r91E6ag8msK2atAvaMggZurN
+1fGBrLCJGAGI99pqg/K4pcPF6yEBQRWLpU03dP5/yyn/vvcVjNaalAvsuuaidMmb
+fpxBGErhPJFcC0LqcEGOfiB7w+Y9PLVpWb8BF8FDL73xUjoj6AdayX52bkrEMCE3
+Uiw963rozpwfr6ANOPbDD1Ny/fa0mxB7hlV+w73SHK9BKZoCPUstPlwa5qRO77w/
+RGsp9NfGVXfGHEJJ9pDeFckIHrMAzltnIe/hv/gxWgNQ3DTQo+HF3VUjTFNPnD3z
+FUXhhiL616WykWWKfQyKWWJrh1cPelHHujbQFOwkALk7JrDJ5MUBh5OAqP+K2gbc
+unoJePs6l9J/AexL9DVKuyUxaKJt0zpXXZnWujihAUZy0b0iT3g1bBfefsHm43zE
+0GyvynjzswYwgyzGDXUkmHU/K+FsqhW2rU4PlQPknqtqrR9S390=
+=8IYM
 -----END PGP SIGNATURE-----
