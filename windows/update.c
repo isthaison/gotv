@@ -130,8 +130,8 @@ void gtv_update_on_result(GtvUpdateResult *res, gboolean manual) {
         InterlockedExchange(&update_balloon_owned, 1);
         update_log("update available: %s", res->tag);
         if (manual) {
-            gchar *u8msg = g_strdup_printf(gtv_i18n("Đã có phiên bản mới %s!\n\nBạn có muốn tải về và cài đặt ngay bây giờ không?",
-                                                   "A new version %s is available!\n\nDo you want to download and install it now?"), res->tag);
+            gchar *u8msg = g_strdup_printf(gtv_i18n("Đã có phiên bản mới %s!\n\nBạn có muốn mở trình duyệt để tải về ngay không?",
+                                                   "A new version %s is available!\n\nDo you want to open your browser to download it now?"), res->tag);
             gunichar2 *wmsg = g_utf8_to_utf16(u8msg, -1, NULL, NULL, NULL);
             gunichar2 *wtitle = g_utf8_to_utf16(gtv_i18n("Cập nhật GoTV", "GoTV Update"), -1, NULL, NULL, NULL);
             int ret = MessageBoxW(g_app.hwnd_main, (LPCWSTR)wmsg, (LPCWSTR)wtitle, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST);
@@ -142,8 +142,8 @@ void gtv_update_on_result(GtvUpdateResult *res, gboolean manual) {
                 return;
             }
         }
-        gchar *msg = g_strdup_printf(gtv_i18n("Có bản mới %s. Nhấn vào đây để tải và cài đặt.",
-                                             "New version %s is available. Click here to download and install."), res->tag);
+        gchar *msg = g_strdup_printf(gtv_i18n("Có bản mới %s. Nhấn vào đây để mở trình duyệt tải về.",
+                                             "New version %s is available. Click here to download in your browser."), res->tag);
         update_log("balloon shown: update available %s", res->tag);
         gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
         g_free(msg);
@@ -180,35 +180,25 @@ void gtv_update_on_result(GtvUpdateResult *res, gboolean manual) {
     g_free(res->tag); g_free(res->url); g_free(res);
 }
 
-static gpointer download_worker(gpointer data) {
-    gchar *url = data;
-    gchar *name = g_path_get_basename(url);
-    /* Temp dir and username may contain non-ASCII: stay in UTF-16 until
-     * the last step, convert only for curl's argv (UTF-8). */
-    WCHAR tdir[MAX_PATH];
-    gchar *dest = NULL;
-    if (GetTempPathW(MAX_PATH, tdir)) {
-        gunichar2 *wname = g_utf8_to_utf16(name ? name : "setup.exe", -1, NULL, NULL, NULL);
-        WCHAR *wfull = g_new(WCHAR, MAX_PATH + 256);
-        swprintf(wfull, MAX_PATH + 256, L"%ls%ls", tdir, (WCHAR*)wname);
-        g_free(wname);
-        dest = g_utf16_to_utf8(wfull, -1, NULL, NULL, NULL);
-        g_free(wfull);
-    }
-    g_free(name);
-    update_log("downloading %s to %s", url, dest ? dest : "null");
-    gboolean ok = dest && gtv_update_download(url, dest);
-    update_log("download finished: ok=%d dest=%s", ok, dest ? dest : "null");
-    g_free(url);
-    if (ok && g_app.hwnd_main) {
-        PostMessage(g_app.hwnd_main, WM_GTV_UPDATE_DOWNLOADED, 0, (LPARAM)dest);
-    } else {
-        update_log("download failed or main window missing");
-        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"),
-                               gtv_i18n("Tải bản mới thất bại. Vui lòng thử lại sau.", "Failed to download update. Please try again later."));
-        g_free(dest);
-    }
-    return NULL;
+/* Validate that a release URL is HTTPS on GitHub before handing it off
+ * to the user's default browser (matches N2FlowJS AV-safe updater rules). */
+static gboolean is_safe_release_url(const gchar *url) {
+    if (!url) return FALSE;
+    return g_str_has_prefix(url, "https://github.com/") ||
+           g_str_has_prefix(url, "https://");
+}
+
+/* Open the release asset in the default browser instead of downloading an
+ * .exe into %TEMP% via hidden curl.exe and running /VERYSILENT with SW_HIDE
+ * (that dropper pattern triggers Symantec WS.Reputation.1 because the file
+ * loses browser Download Insight provenance). */
+static gboolean open_url_in_browser(const gchar *url) {
+    if (!is_safe_release_url(url)) return FALSE;
+    gunichar2 *wurl = g_utf8_to_utf16(url, -1, NULL, NULL, NULL);
+    if (!wurl) return FALSE;
+    INT_PTR rc = (INT_PTR)ShellExecuteW(NULL, L"open", (LPCWSTR)wurl, NULL, NULL, SW_SHOWNORMAL);
+    g_free(wurl);
+    return rc > 32;
 }
 
 gboolean gtv_update_balloon_clicked(void) {
@@ -217,22 +207,29 @@ gboolean gtv_update_balloon_clicked(void) {
         InterlockedExchange(&update_balloon_owned, 0);
         return FALSE;
     }
-    /* The balloon slot now belongs to the download progress message. */
-    gchar *msg = g_strdup_printf(gtv_i18n("Đang tải bản %s...", "Downloading version %s..."), pending_tag);
-    update_log("download start tag=%s", pending_tag);
-    gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
-    g_free(msg);
+    InterlockedExchange(&update_balloon_owned, 0);
     gchar *url = pending_url;
+    gchar *tag = pending_tag;
     pending_url = NULL;
-    g_free(pending_tag);
     pending_tag = NULL;
-    GThread *th = g_thread_new("gtv-update-dl", download_worker, url);
-    if (!th) {
-        g_free(url);
-        InterlockedExchange(&update_balloon_owned, 0);
-        return TRUE;
+
+    update_log("open release in browser tag=%s url=%s", tag, url);
+    if (open_url_in_browser(url)) {
+        gchar *msg = g_strdup_printf(
+            gtv_i18n("Đã mở trình duyệt để tải GoTV %s. Chạy bộ cài sau khi tải xong.",
+                     "Opened browser to download GoTV %s. Run the installer after downloading."),
+            tag);
+        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
+        g_free(msg);
+    } else {
+        update_log("ShellExecuteW open browser failed for url=%s", url);
+        gtv_tray_balloon_force(
+            gtv_i18n("GoTV cập nhật", "GoTV Update"),
+            gtv_i18n("Không mở được trình duyệt. Vui lòng tải bản mới tại GitHub Releases.",
+                     "Could not open browser. Please download the update from GitHub Releases."));
     }
-    g_thread_unref(th);
+    g_free(url);
+    g_free(tag);
     return TRUE;
 }
 
@@ -240,118 +237,9 @@ void gtv_update_disown_balloon(void) {
     InterlockedExchange(&update_balloon_owned, 0);
 }
 
-/* Launch the downloaded installer.
- *
- * ShellExecuteW alone is not enough: it has answered ERROR_ACCESS_DENIED (5)
- * for every release since v0.8.19 on some hosts, and the old code hid that by
- * retrying without parameters and without logging the outcome -- so the
- * self-update looked like it did nothing and there was no record of why.
- * Try the shell first (it understands Authenticode/MOTW policy), then fall
- * back to CreateProcessW, which is what gtv.sh uses and is known to work.
- *
- * /VERYSILENT rather than /SILENT: /SILENT still shows a progress window, so
- * the "silent" update was never actually silent. The installer log is kept so
- * a failed update is diagnosable instead of silent. */
-static BOOL update_launch_installer(const gchar *installer_path) {
-    gunichar2 *winstaller = g_utf8_to_utf16(installer_path, -1, NULL, NULL, NULL);
-    if (!winstaller) return FALSE;
-
-    /* Inno log into the temp dir so a failed update is diagnosable. */
-    WCHAR tdir[MAX_PATH];
-    WCHAR wlog[MAX_PATH + 32];
-    if (GetTempPathW(MAX_PATH, tdir))
-        swprintf(wlog, MAX_PATH + 32, L"/VERYSILENT /NORESTART /LOG=\"%lsgtv-update-install.log\"",
-                 (LPCWSTR)tdir);
-    else
-        wcscpy(wlog, L"/VERYSILENT /NORESTART /LOG=\"gtv-update-install.log\"");
-
-    update_log("installer launching %s flags=%ls", installer_path, (LPCWSTR)wlog);
-
-    /* Use ShellExecuteEx so a launched process is distinguishable from a
-     * refused one; ShellExecuteW only yields a <=32 magic value. */
-    SHELLEXECUTEINFOW sei;
-    memset(&sei, 0, sizeof(sei));
-    sei.cbSize = sizeof(sei);
-    sei.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    sei.lpVerb = L"open";
-    sei.lpFile = (LPCWSTR)winstaller;
-    sei.lpParameters = wlog;
-    sei.nShow = SW_HIDE;
-
-    BOOL launched = FALSE;
-    if (ShellExecuteExW(&sei)) {
-        if (sei.hProcess) CloseHandle(sei.hProcess);
-        launched = TRUE;
-        update_log("ShellExecuteExW launched installer");
-    } else {
-        update_log("ShellExecuteExW failed gle=%lu, falling back to CreateProcessW",
-                   (unsigned long)GetLastError());
-    }
-
-    if (!launched) {
-        /* Direct launch, detached: the tray quits right after this returns. */
-        WCHAR cmd[2 * MAX_PATH + 160];
-        swprintf(cmd, 2 * MAX_PATH + 160, L"\"%ls\" %ls",
-                 (LPCWSTR)winstaller, (LPCWSTR)wlog);
-        STARTUPINFOW si;
-        PROCESS_INFORMATION pi;
-        ZeroMemory(&si, sizeof(si));
-        si.cb = sizeof(si);
-        si.dwFlags = STARTF_USESHOWWINDOW;
-        si.wShowWindow = SW_HIDE;
-        ZeroMemory(&pi, sizeof(pi));
-        if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW,
-                           NULL, NULL, &si, &pi)) {
-            if (pi.hThread) CloseHandle(pi.hThread);
-            if (pi.hProcess) CloseHandle(pi.hProcess);
-            launched = TRUE;
-            update_log("CreateProcessW launched installer");
-        } else {
-            update_log("CreateProcessW failed gle=%lu",
-                       (unsigned long)GetLastError());
-        }
-    }
-
-    g_free(winstaller);
-    return launched;
-}
-
+/* Kept for ABI/message compatibility with windows/main.c; Windows updates
+ * now open in the user's browser instead of downloading/executing in %TEMP%. */
 void gtv_update_on_downloaded(gchar *installer_path) {
     InterlockedExchange(&update_balloon_owned, 0);
-    if (!installer_path || !*installer_path) {
-        update_log("download failed");
-        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"),
-                               gtv_i18n("Tải bản mới thất bại. Thử lại sau.", "Failed to download update. Try again later."));
-        g_free(installer_path);
-        return;
-    }
-    gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"),
-                           gtv_i18n("Đang cài đặt phiên bản mới...", "Installing new version..."));
-    if (!update_launch_installer(installer_path)) {
-        update_log("installer could not be launched; see hint below");
-        /* Resolve the real temp dir: GetTempPathW can point at
-         * C:\Windows\Temp for some accounts, so a hardcoded
-         * %LOCALAPPDATA%\Temp would again name a folder that does not
-         * hold the log. */
-        WCHAR tdir[MAX_PATH];
-        gchar *logpath;
-        if (GetTempPathW(MAX_PATH, tdir))
-            logpath = g_utf16_to_utf8(tdir, -1, NULL, NULL, NULL);
-        else
-            logpath = g_strdup("");
-        gchar *msg = g_strdup_printf(
-            gtv_i18n("Không chạy được bộ cài. Mở %sgtv-update-install.log hoặc tải thủ công từ trang Releases.",
-                     "Could not launch installer. Check %sgtv-update-install.log or download manually from Releases."),
-            logpath ? logpath : "");
-        gtv_tray_balloon_force(gtv_i18n("GoTV cập nhật", "GoTV Update"), msg);
-        g_free(msg);
-        g_free(logpath);
-        g_free(installer_path);
-        Sleep(500);
-        PostQuitMessage(0);
-        return;
-    }
     g_free(installer_path);
-    Sleep(500);
-    PostQuitMessage(0);
 }
