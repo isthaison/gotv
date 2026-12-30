@@ -297,6 +297,52 @@ extern void GoTVCheckForUpdates(BOOL manual);
     [self refresh];
 }
 
+- (IBAction)downloadDevGifs:(id)sender {
+    (void)sender;
+    NSURL *url = [NSURL URLWithString:@"https://github.com/isthaison/gotv/releases/latest/download/gotv-gifs-pack.zip"];
+    if (!url) return;
+    [btnDlGif setEnabled:NO];
+    [btnDlGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Đang tải...", "Downloading...")]];
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url
+        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            BOOL ok = NO;
+            NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]]
+                ? (NSHTTPURLResponse *)response : nil;
+            if (!error && data && [data length] > 0 && (!http || [http statusCode] == 200)) {
+                NSString *zipPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"gotv-gifs-pack.zip"];
+                gchar *gifDir = gtv_gif_dir();
+                if (gifDir) {
+                    g_mkdir_with_parents(gifDir, 0755);
+                    if ([data writeToFile:zipPath atomically:YES]) {
+                        NSTask *unzip = [[[NSTask alloc] init] autorelease];
+                        [unzip setLaunchPath:@"/usr/bin/unzip"];
+                        [unzip setArguments:[NSArray arrayWithObjects:
+                            @"-oq", zipPath, @"-d", [NSString stringWithUTF8String:gifDir], nil]];
+                        [unzip launch];
+                        [unzip waitUntilExit];
+                        ok = ([unzip terminationStatus] == 0);
+                        [[NSFileManager defaultManager] removeItemAtPath:zipPath error:nil];
+                    }
+                    g_free(gifDir);
+                }
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [btnDlGif setEnabled:YES];
+                [btnDlGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Tải GIF Dev", "Dev GIFs")]];
+                if (ok) {
+                    gtv_tables_reload();
+                    [self refresh];
+                    [noteLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n(
+                        "Đã tải xong bộ GIF Dev từ GitHub.", "Downloaded Dev GIF pack from GitHub.")]];
+                } else {
+                    [noteLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n(
+                        "Không tải được bộ GIF Dev.", "Failed to download Dev GIF pack.")]];
+                }
+            });
+        }];
+    [task resume];
+}
+
 - (IBAction)removeSelected:(id)sender {
     (void)sender;
     NSInteger row = [table selectedRow];
@@ -326,6 +372,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSImageView *gifPreview;
     NSButton *btnAdd;
     NSButton *btnPickGif;
+    NSButton *btnDlGif;
     NSButton *btnRemove;
     NSButton *btnFolder;
     NSInteger tab; /* 0 = Macro, 1 = Emoji, 2 = GIF */
@@ -340,6 +387,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
 - (IBAction)typeChanged:(id)sender;
 - (IBAction)addOrUpdate:(id)sender;
 - (IBAction)pickGifFiles:(id)sender;
+- (IBAction)downloadDevGifs:(id)sender;
 - (IBAction)removeSelected:(id)sender;
 - (IBAction)openFolder:(id)sender;
 - (BOOL)saveTables;
@@ -382,6 +430,8 @@ extern void GoTVCheckForUpdates(BOOL manual);
     [btnAdd setTitle:[NSString stringWithUTF8String:gtv_i18n("Lưu", "Save")]];
     [btnPickGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Thêm GIF...", "Add GIFs...")]];
     [btnPickGif setHidden:!isGif];
+    [btnDlGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Tải GIF Dev", "Dev GIFs")]];
+    [btnDlGif setHidden:!isGif];
     [gifPreview setHidden:!isGif];
     CGFloat w = [container frame].size.width;
     CGFloat fieldW = isGif ? (w - 154) : (w - 86);
@@ -459,7 +509,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [btnAdd setAction:@selector(addOrUpdate:)];
         [container addSubview:btnAdd];
 
-        btnPickGif = [[[NSButton alloc] initWithFrame:NSMakeRect(90, 12, 108, 30)] autorelease];
+        btnPickGif = [[[NSButton alloc] initWithFrame:NSMakeRect(86, 12, 98, 30)] autorelease];
         [btnPickGif setButtonType:NSMomentaryPushInButton];
         [btnPickGif setBezelStyle:NSRoundedBezelStyle];
         [btnPickGif setTarget:self];
@@ -467,14 +517,22 @@ extern void GoTVCheckForUpdates(BOOL manual);
         [btnPickGif setHidden:YES];
         [container addSubview:btnPickGif];
 
-        btnRemove = [[[NSButton alloc] initWithFrame:NSMakeRect(204, 12, 92, 30)] autorelease];
+        btnDlGif = [[[NSButton alloc] initWithFrame:NSMakeRect(188, 12, 102, 30)] autorelease];
+        [btnDlGif setButtonType:NSMomentaryPushInButton];
+        [btnDlGif setBezelStyle:NSRoundedBezelStyle];
+        [btnDlGif setTarget:self];
+        [btnDlGif setAction:@selector(downloadDevGifs:)];
+        [btnDlGif setHidden:YES];
+        [container addSubview:btnDlGif];
+
+        btnRemove = [[[NSButton alloc] initWithFrame:NSMakeRect(294, 12, 86, 30)] autorelease];
         [btnRemove setButtonType:NSMomentaryPushInButton];
         [btnRemove setBezelStyle:NSRoundedBezelStyle];
         [btnRemove setTarget:self];
         [btnRemove setAction:@selector(removeSelected:)];
         [container addSubview:btnRemove];
 
-        btnFolder = [[[NSButton alloc] initWithFrame:NSMakeRect(302, 12, 120, 30)] autorelease];
+        btnFolder = [[[NSButton alloc] initWithFrame:NSMakeRect(384, 12, 118, 30)] autorelease];
         [btnFolder setButtonType:NSMomentaryPushInButton];
         [btnFolder setBezelStyle:NSRoundedBezelStyle];
         [btnFolder setTarget:self];
@@ -625,6 +683,52 @@ extern void GoTVCheckForUpdates(BOOL manual);
     }
     g_free(last_key);
     g_free(last_base);
+}
+
+- (IBAction)downloadDevGifs:(id)sender {
+    (void)sender;
+    NSURL *url = [NSURL URLWithString:@"https://github.com/isthaison/gotv/releases/latest/download/gotv-gifs-pack.zip"];
+    if (!url) return;
+    [btnDlGif setEnabled:NO];
+    [btnDlGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Đang tải...", "Downloading...")]];
+    NSURLSessionDataTask *task = [[NSURLSession sharedSession] dataTaskWithURL:url
+        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            BOOL ok = NO;
+            NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]]
+                ? (NSHTTPURLResponse *)response : nil;
+            if (!error && data && [data length] > 0 && (!http || [http statusCode] == 200)) {
+                NSString *zipPath = [NSTemporaryDirectory() stringByAppendingPathComponent:@"gotv-gifs-pack.zip"];
+                gchar *gifDir = gtv_gif_dir();
+                if (gifDir) {
+                    g_mkdir_with_parents(gifDir, 0755);
+                    if ([data writeToFile:zipPath atomically:YES]) {
+                        NSTask *unzip = [[[NSTask alloc] init] autorelease];
+                        [unzip setLaunchPath:@"/usr/bin/unzip"];
+                        [unzip setArguments:[NSArray arrayWithObjects:
+                            @"-oq", zipPath, @"-d", [NSString stringWithUTF8String:gifDir], nil]];
+                        [unzip launch];
+                        [unzip waitUntilExit];
+                        ok = ([unzip terminationStatus] == 0);
+                        [[NSFileManager defaultManager] removeItemAtPath:zipPath error:nil];
+                    }
+                    g_free(gifDir);
+                }
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [btnDlGif setEnabled:YES];
+                [btnDlGif setTitle:[NSString stringWithUTF8String:gtv_i18n("Tải GIF Dev", "Dev GIFs")]];
+                if (ok) {
+                    gtv_tables_reload();
+                    [self refresh];
+                    [noteLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n(
+                        "Đã tải xong bộ GIF Dev từ GitHub.", "Downloaded Dev GIF pack from GitHub.")]];
+                } else {
+                    [noteLabel setStringValue:[NSString stringWithUTF8String:gtv_i18n(
+                        "Không tải được bộ GIF Dev.", "Failed to download Dev GIF pack.")]];
+                }
+            });
+        }];
+    [task resume];
 }
 
 - (IBAction)removeSelected:(id)sender {

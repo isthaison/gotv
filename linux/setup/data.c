@@ -1,6 +1,7 @@
 #include "data.h"
 #include "../../engine/internal.h"
 #include <gtk/gtk.h>
+#include <glib/gstdio.h>
 #include <stdlib.h>
 
 enum {
@@ -23,10 +24,12 @@ typedef struct {
     GtkWidget *key_entry;
     GtkWidget *val_entry;
     GtkWidget *b_pick_gif;
+    GtkWidget *b_dl_gif;
     GtkWidget *gif_preview;
     GtkWidget *note;
     int tab;
     gboolean dirty;
+    gboolean dl_busy;
 } DataUi;
 
 void data_restart_fcitx5_if_active(void) {
@@ -164,6 +167,8 @@ static void sync_tab_ui(DataUi *u) {
             is_gif ? gtv_i18n("File GIF:", "GIF file:") : gtv_i18n("Nội dung:", "Expansion:"));
     if (u->b_pick_gif)
         gtk_widget_set_visible(u->b_pick_gif, is_gif);
+    if (u->b_dl_gif)
+        gtk_widget_set_visible(u->b_dl_gif, is_gif);
     if (u->gif_preview)
         gtk_widget_set_visible(u->gif_preview, is_gif);
     if (u->note) {
@@ -204,6 +209,97 @@ static void on_selection_changed(GtkTreeSelection *sel, gpointer data) {
         }
     }
     if (path) gtk_tree_path_free(path);
+}
+
+#define GIF_PACK_URL "https://github.com/isthaison/gotv/releases/latest/download/gotv-gifs-pack.zip"
+
+typedef struct {
+    DataUi *ui;
+    gboolean ok;
+    gchar *msg;
+} GifDlResult;
+
+static gboolean on_gif_dl_done(gpointer data) {
+    GifDlResult *r = data;
+    DataUi *u = r->ui;
+    u->dl_busy = FALSE;
+    if (u->b_dl_gif) {
+        gtk_widget_set_sensitive(u->b_dl_gif, TRUE);
+        gtk_button_set_label(GTK_BUTTON(u->b_dl_gif), gtv_i18n("Tải GIF Dev", "Dev GIFs"));
+    }
+    if (r->ok) {
+        gtv_tables_reload();
+        data_refresh(u);
+        data_restart_engines_if_active();
+    }
+    if (u->note && r->msg)
+        gtk_label_set_text(GTK_LABEL(u->note), r->msg);
+    g_free(r->msg);
+    g_free(r);
+    return G_SOURCE_REMOVE;
+}
+
+static gpointer gif_dl_worker(gpointer data) {
+    DataUi *u = data;
+    gchar *dir = gtv_gif_dir();
+    g_mkdir_with_parents(dir, 0755);
+    gchar *tmp = g_build_filename(g_get_tmp_dir(), "gotv-gifs-pack.zip", NULL);
+    gchar *q_tmp = g_shell_quote(tmp);
+    gchar *q_dir = g_shell_quote(dir);
+
+    gchar *cmd = NULL;
+    gchar *curl = g_find_program_in_path("curl");
+    if (curl) {
+        cmd = g_strdup_printf("%s -fsSL -o %s '%s' && unzip -oq %s -d %s",
+                              curl, q_tmp, GIF_PACK_URL, q_tmp, q_dir);
+        g_free(curl);
+    } else {
+        gchar *wget = g_find_program_in_path("wget");
+        if (wget) {
+            cmd = g_strdup_printf("%s -qO %s '%s' && unzip -oq %s -d %s",
+                                  wget, q_tmp, GIF_PACK_URL, q_tmp, q_dir);
+            g_free(wget);
+        }
+    }
+
+    gboolean ok = FALSE;
+    gint status = -1;
+    if (cmd) {
+        gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", cmd, NULL };
+        ok = g_spawn_sync(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL, &status, NULL)
+             && g_spawn_check_wait_status(status, NULL);
+        g_free(cmd);
+    }
+    g_unlink(tmp);
+    g_free(q_tmp);
+    g_free(q_dir);
+    g_free(tmp);
+    g_free(dir);
+
+    GifDlResult *res = g_new0(GifDlResult, 1);
+    res->ui = u;
+    res->ok = ok;
+    res->msg = g_strdup(ok
+        ? gtv_i18n("Đã tải xong bộ GIF Dev từ GitHub.", "Downloaded Dev GIF pack from GitHub.")
+        : gtv_i18n("Không tải được bộ GIF Dev (cần curl/wget và unzip, hoặc kiểm tra mạng).",
+                   "Failed to download Dev GIF pack (requires curl/wget and unzip)."));
+    g_idle_add(on_gif_dl_done, res);
+    return NULL;
+}
+
+static void on_dl_gif(GtkWidget *w, gpointer data) {
+    (void)w;
+    DataUi *u = data;
+    if (u->dl_busy) return;
+    u->dl_busy = TRUE;
+    if (u->b_dl_gif) {
+        gtk_widget_set_sensitive(u->b_dl_gif, FALSE);
+        gtk_button_set_label(GTK_BUTTON(u->b_dl_gif), gtv_i18n("Đang tải...", "Downloading..."));
+    }
+    if (u->note)
+        gtk_label_set_text(GTK_LABEL(u->note), gtv_i18n("Đang tải bộ GIF Dev từ GitHub...", "Downloading Dev GIF pack from GitHub..."));
+    GThread *th = g_thread_new("gtv-gif-dl", gif_dl_worker, u);
+    if (th) g_thread_unref(th);
 }
 
 static void on_save(GtkWidget *w, gpointer data) {
@@ -405,18 +501,22 @@ static GtkWidget *build_data_content(DataUi *u, GtkWindow *parent_win) {
     gtk_box_pack_start(GTK_BOX(form_card), btns, FALSE, FALSE, 0);
     GtkWidget *b_save = gtk_button_new_with_label(gtv_i18n("Lưu", "Save"));
     u->b_pick_gif = gtk_button_new_with_label(gtv_i18n("Thêm GIF...", "Add GIFs..."));
+    u->b_dl_gif = gtk_button_new_with_label(gtv_i18n("Tải GIF Dev", "Dev GIFs"));
     GtkWidget *b_del = gtk_button_new_with_label(gtv_i18n("Xóa", "Delete"));
     GtkWidget *b_folder = gtk_button_new_with_label(gtv_i18n("Mở thư mục", "Open folder"));
     gtk_style_context_add_class(gtk_widget_get_style_context(b_save), "suggested-action");
     gtk_style_context_add_class(gtk_widget_get_style_context(u->b_pick_gif), "gtv-btn");
+    gtk_style_context_add_class(gtk_widget_get_style_context(u->b_dl_gif), "gtv-btn");
     gtk_style_context_add_class(gtk_widget_get_style_context(b_del), "gtv-btn");
     gtk_style_context_add_class(gtk_widget_get_style_context(b_folder), "gtv-btn");
     g_signal_connect(b_save, "clicked", G_CALLBACK(on_save), u);
     g_signal_connect(u->b_pick_gif, "clicked", G_CALLBACK(on_pick_gif), u);
+    g_signal_connect(u->b_dl_gif, "clicked", G_CALLBACK(on_dl_gif), u);
     g_signal_connect(b_del, "clicked", G_CALLBACK(on_delete), u);
     g_signal_connect(b_folder, "clicked", G_CALLBACK(on_folder), u);
     gtk_box_pack_start(GTK_BOX(btns), b_save, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(btns), u->b_pick_gif, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(btns), u->b_dl_gif, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(btns), b_del, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(btns), b_folder, FALSE, FALSE, 0);
 
