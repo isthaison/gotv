@@ -27,7 +27,7 @@ $(BUILD_DIR)/engine/%.o: engine/%.c engine/engine.h engine/internal.h
 $(CORE_LIB): $(CORE_OBJ)
 	$(AR) rcs $@ $^
 $(BUILD_DIR)/ibus-engine-gotv: linux/ibus/engine.c $(CORE_LIB)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(CORE_LIB) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags --libs ibus-1.0) $(CORE_LIBS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(CORE_LIB) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags --libs ibus-1.0 gtk+-3.0) $(CORE_LIBS) -o $@
 $(BUILD_DIR)/ibus-setup-gotv: linux/setup/main.c linux/setup/data.c $(CORE_LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) linux/setup/main.c linux/setup/data.c $(CORE_LIB) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags --libs gtk+-3.0 ayatana-appindicator3-0.1) $(CORE_LIBS) -o $@
 $(BUILD_DIR)/gotv-demo: tools/demo/main.c $(CORE_LIB)
@@ -82,7 +82,7 @@ test-ui: $(BUILD_DIR)/test-setup
 	@$(call RUN_BIN,$<)
 
 $(BUILD_DIR)/test-ibus: tests/test_ibus.c linux/ibus/engine.c $(CORE_LIB)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(CORE_LIB) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags --libs ibus-1.0) $(CORE_LIBS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(CORE_LIB) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags --libs ibus-1.0 gtk+-3.0) $(CORE_LIBS) -o $@
 .PHONY: test-ibus
 test-ibus: $(BUILD_DIR)/test-ibus
 	@$(call RUN_BIN,$<)

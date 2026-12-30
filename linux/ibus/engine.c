@@ -1,5 +1,6 @@
 /* IBus adapter for the shared C input engine. */
 #include <ibus.h>
+#include <gtk/gtk.h>
 #include <sys/stat.h>
 #include <dlfcn.h>
 #include "../engine/internal.h"
@@ -57,6 +58,11 @@ struct _GoTVEngine {
     gchar *learned_fixes_path;
     gboolean pending_bad;
     gboolean candidates_from_dict;
+    gint cursor_x;
+    gint cursor_y;
+    gint cursor_w;
+    gint cursor_h;
+    gboolean has_cursor;
 };
 struct _GoTVEngineClass { IBusEngineClass parent; };
 G_DEFINE_TYPE(IBusGoTVEngine, ibus_gotv_engine, IBUS_TYPE_ENGINE)
@@ -148,6 +154,193 @@ static void update_context(IBusGoTVEngine *e, const char *committed){
     }
 }
 
+/* --- Floating animated GIF preview popup (IBus lookup table is text-only) --- */
+static GtkWidget *gif_popup_win = NULL;
+static GtkWidget *gif_popup_box = NULL;
+static IBusGoTVEngine *gif_popup_engine = NULL;
+static gboolean gif_gtk_inited = FALSE;
+static gboolean gif_gtk_ok = FALSE;
+static gboolean gif_css_loaded = FALSE;
+
+static gboolean gif_ensure_gtk(void){
+    if(!gif_gtk_inited){
+        gif_gtk_inited = TRUE;
+        gif_gtk_ok = gtk_init_check(NULL, NULL);
+    }
+    if(gif_gtk_ok && !gif_css_loaded){
+        gif_css_loaded = TRUE;
+        GtkCssProvider *css = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(css,
+            "window.gtv-gif-popup { background: #1e1c1e; border: 1px solid #3a3538; border-radius: 10px; }\n"
+            "window.gtv-gif-popup.light { background: #fbf7f2; border: 1px solid #e0dad4; }\n"
+            ".gtv-gif-card { padding: 6px; border-radius: 8px; border: 2px solid transparent; }\n"
+            ".gtv-gif-card.selected { border-color: #d32f2f; background: rgba(211, 47, 47, 0.14); }\n"
+            ".gtv-gif-label { color: #f0ecee; font-size: 11px; }\n"
+            "window.gtv-gif-popup.light .gtv-gif-label { color: #222021; }\n",
+            -1, NULL);
+        gtk_style_context_add_provider_for_screen(
+            gdk_screen_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        g_object_unref(css);
+    }
+    return gif_gtk_ok;
+}
+
+static void gif_preview_hide(void){
+    gif_popup_engine = NULL;
+    if(gif_popup_win){
+        gtk_widget_hide(gif_popup_win);
+    }
+}
+
+static void copy_gif_to_clipboard_linux(const gchar *path);
+static void ibus_gotv_engine_reset(IBusGoTVEngine *e);
+static void hide_suggest(IBusGoTVEngine *e, IBusEngine *engine);
+
+static gboolean on_gif_card_clicked(GtkWidget *widget, GdkEventButton *ev, gpointer user_data){
+    (void)ev;
+    gint idx = GPOINTER_TO_INT(user_data);
+    IBusGoTVEngine *e = gif_popup_engine;
+    (void)widget;
+    if(!e || !e->candidates || idx < 0 || idx >= e->n_candidates) return TRUE;
+    gchar *gif_path = NULL;
+    if(gtv_gif_parse_candidate(e->candidates[idx], NULL, &gif_path)){
+        copy_gif_to_clipboard_linux(gif_path);
+        g_free(gif_path);
+        ibus_gotv_engine_reset(e);
+        ibus_engine_update_preedit_text((IBusEngine*)e, ibus_text_new_from_string(""), 0, FALSE);
+        hide_suggest(e, (IBusEngine*)e);
+    }
+    return TRUE;
+}
+
+static void gif_preview_position(IBusGoTVEngine *e){
+    if(!gif_popup_win || !e) return;
+    GtkRequisition nat;
+    gtk_widget_get_preferred_size(gif_popup_win, NULL, &nat);
+    gint pw = nat.width > 0 ? nat.width : 120;
+    gint ph = nat.height > 0 ? nat.height : 100;
+
+    GdkDisplay *dpy = gdk_display_get_default();
+    if(!dpy) return;
+
+    gint x = 0, y = 0;
+    if(e->has_cursor && (e->cursor_x > 0 || e->cursor_y > 0)){
+        x = e->cursor_x;
+        y = e->cursor_y + (e->cursor_h > 0 ? e->cursor_h : 20) + 46;
+        GdkMonitor *mon = gdk_display_get_monitor_at_point(dpy, e->cursor_x, e->cursor_y);
+        if(mon){
+            GdkRectangle geo;
+            gdk_monitor_get_workarea(mon, &geo);
+            if(x + pw > geo.x + geo.width - 8) x = geo.x + geo.width - pw - 8;
+            if(x < geo.x + 8) x = geo.x + 8;
+            if(y + ph > geo.y + geo.height - 8) y = e->cursor_y - ph - 12;
+            if(y < geo.y + 8) y = geo.y + 8;
+        }
+    } else {
+        GdkMonitor *mon = gdk_display_get_primary_monitor(dpy);
+        if(!mon) mon = gdk_display_get_monitor(dpy, 0);
+        if(mon){
+            GdkRectangle geo;
+            gdk_monitor_get_workarea(mon, &geo);
+            x = geo.x + (geo.width - pw) / 2;
+            y = geo.y + geo.height - ph - 72;
+        }
+    }
+    gtk_window_move(GTK_WINDOW(gif_popup_win), x, y);
+}
+
+static void gif_preview_update(IBusGoTVEngine *e){
+    if(!e || !e->candidates || e->n_candidates <= 0){
+        gif_preview_hide();
+        return;
+    }
+    gboolean has_gif = FALSE;
+    for(int i = 0; i < e->n_candidates; i++){
+        if(gtv_gif_parse_candidate(e->candidates[i], NULL, NULL)){
+            has_gif = TRUE;
+            break;
+        }
+    }
+    if(!has_gif){
+        gif_preview_hide();
+        return;
+    }
+    if(!gif_ensure_gtk()) return;
+
+    if(!gif_popup_win){
+        gif_popup_win = gtk_window_new(GTK_WINDOW_POPUP);
+        gtk_window_set_accept_focus(GTK_WINDOW(gif_popup_win), FALSE);
+        gtk_window_set_focus_on_map(GTK_WINDOW(gif_popup_win), FALSE);
+        gtk_window_set_skip_taskbar_hint(GTK_WINDOW(gif_popup_win), TRUE);
+        gtk_window_set_keep_above(GTK_WINDOW(gif_popup_win), TRUE);
+        gtk_window_set_decorated(GTK_WINDOW(gif_popup_win), FALSE);
+        gtk_window_set_resizable(GTK_WINDOW(gif_popup_win), FALSE);
+        gtk_style_context_add_class(gtk_widget_get_style_context(gif_popup_win), "gtv-gif-popup");
+
+        gif_popup_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+        gtk_container_set_border_width(GTK_CONTAINER(gif_popup_box), 6);
+        gtk_container_add(GTK_CONTAINER(gif_popup_win), gif_popup_box);
+    }
+
+    GtkStyleContext *wctx = gtk_widget_get_style_context(gif_popup_win);
+    if(e->config.ui_theme == GTV_THEME_LIGHT)
+        gtk_style_context_add_class(wctx, "light");
+    else
+        gtk_style_context_remove_class(wctx, "light");
+
+    GList *children = gtk_container_get_children(GTK_CONTAINER(gif_popup_box));
+    for(GList *l = children; l; l = l->next)
+        gtk_widget_destroy(GTK_WIDGET(l->data));
+    g_list_free(children);
+
+    gif_popup_engine = e;
+    for(int i = 0; i < e->n_candidates; i++){
+        gchar *lbl = NULL, *path = NULL;
+        if(!gtv_gif_parse_candidate(e->candidates[i], &lbl, &path)) continue;
+
+        GtkWidget *eb = gtk_event_box_new();
+        GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
+        GtkStyleContext *cctx = gtk_widget_get_style_context(card);
+        gtk_style_context_add_class(cctx, "gtv-gif-card");
+        if(i == e->cand_cursor) gtk_style_context_add_class(cctx, "selected");
+
+        GtkWidget *img = gtk_image_new();
+        gtk_widget_set_size_request(img, 76, 76);
+        if(path && g_file_test(path, G_FILE_TEST_IS_REGULAR)){
+            G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+            GdkPixbufAnimation *anim = gdk_pixbuf_animation_new_from_file(path, NULL);
+            if(anim){
+                gtk_image_set_from_animation(GTK_IMAGE(img), anim);
+                g_object_unref(anim);
+            } else {
+                GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, 76, 76, TRUE, NULL);
+                if(pb){
+                    gtk_image_set_from_pixbuf(GTK_IMAGE(img), pb);
+                    g_object_unref(pb);
+                }
+            }
+            G_GNUC_END_IGNORE_DEPRECATIONS
+        }
+        gtk_box_pack_start(GTK_BOX(card), img, FALSE, FALSE, 0);
+
+        GtkWidget *label = gtk_label_new(lbl ? lbl : "");
+        gtk_style_context_add_class(gtk_widget_get_style_context(label), "gtv-gif-label");
+        gtk_label_set_max_width_chars(GTK_LABEL(label), 12);
+        gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+        gtk_box_pack_start(GTK_BOX(card), label, FALSE, FALSE, 0);
+
+        gtk_container_add(GTK_CONTAINER(eb), card);
+        g_signal_connect(eb, "button-press-event", G_CALLBACK(on_gif_card_clicked), GINT_TO_POINTER(i));
+        gtk_box_pack_start(GTK_BOX(gif_popup_box), eb, FALSE, FALSE, 0);
+
+        g_free(lbl);
+        g_free(path);
+    }
+
+    gtk_widget_show_all(gif_popup_win);
+    gif_preview_position(e);
+}
+
 static void clear_candidates(IBusGoTVEngine *e){
     if(e->suggest_timer){g_source_remove(e->suggest_timer);e->suggest_timer=0;}
     if(e->suggest_cancellable){
@@ -163,6 +356,7 @@ static void clear_candidates(IBusGoTVEngine *e){
     }
     e->n_candidates=0;
     e->cand_cursor=0;
+    if(gif_popup_engine == e) gif_preview_hide();
 }
 static void hide_suggest(IBusGoTVEngine *e, IBusEngine *engine){
     clear_candidates(e);
@@ -246,6 +440,7 @@ static void show_candidates(IBusGoTVEngine *e, IBusEngine *engine, GPtrArray *su
     e->cand_cursor=0;
     if(!sugs || sugs->len == 0){
         ibus_engine_hide_lookup_table(engine);
+        gif_preview_hide();
         return;
     }
     e->n_candidates=(int)sugs->len;
@@ -261,6 +456,7 @@ static void show_candidates(IBusGoTVEngine *e, IBusEngine *engine, GPtrArray *su
     }
     ibus_engine_update_lookup_table(engine, table, TRUE);
     g_object_unref(table);
+    gif_preview_update(e);
 }
 
 static void on_suggest_ready(GObject *source, GAsyncResult *res, gpointer user_data){
@@ -513,6 +709,7 @@ static gboolean ibus_gotv_engine_process_key_event(IBusEngine *engine, guint key
             }
             ibus_engine_update_lookup_table(engine, table, TRUE);
             g_object_unref(table);
+            gif_preview_update(e);
             return TRUE;
         }
     }
@@ -845,6 +1042,17 @@ static void ibus_gotv_engine_disable(IBusEngine *engine){
 static void ibus_gotv_engine_set_capabilities(IBusEngine *engine, guint caps){
     (void)engine; (void)caps;
 }
+static void ibus_gotv_engine_set_cursor_location(IBusEngine *engine, gint x, gint y, gint w, gint h){
+    IBusGoTVEngine *e = (IBusGoTVEngine*)engine;
+    e->cursor_x = x;
+    e->cursor_y = y;
+    e->cursor_w = w;
+    e->cursor_h = h;
+    e->has_cursor = (x > 0 || y > 0);
+    if(gif_popup_win && gif_popup_engine == e && gtk_widget_get_visible(gif_popup_win)){
+        gif_preview_position(e);
+    }
+}
 static void ibus_gotv_engine_set_content_type(IBusEngine *engine, guint purpose, guint hints){
     IBusGoTVEngine *e=(IBusGoTVEngine*)engine;
     (void)hints;
@@ -901,6 +1109,7 @@ static void ibus_gotv_engine_class_init(IBusGoTVEngineClass *klass){
     ec->disable=ibus_gotv_engine_disable;
     ec->enable=ibus_gotv_engine_enable;
     ec->set_capabilities=ibus_gotv_engine_set_capabilities;
+    ec->set_cursor_location=ibus_gotv_engine_set_cursor_location;
     ec->set_content_type=ibus_gotv_engine_set_content_type;
     ec->candidate_clicked=ibus_gotv_engine_candidate_clicked;
     ec->property_activate=ibus_gotv_engine_property_activate;
