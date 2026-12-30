@@ -1,5 +1,6 @@
 #include "data.h"
 #include "app.h"
+#include "gif_download.h"
 #include "resource.h"
 #include "win_utf.h"
 #include "win_ui.h"
@@ -34,12 +35,14 @@ enum {
     HIT_DATA_SCROLLBAR = 16,
     HIT_DATA_GIF = 17,
     HIT_DATA_PICK_GIF = 18,
+    HIT_DATA_DL_GIF = 19,
     HIT_DATA_ROW_BASE = 1000
 };
 
 #define IDC_EDIT_KEY    501
 #define IDC_EDIT_VALUE  502
 #define TIMER_DATA_TOAST 4301
+#define WM_GTV_GIF_PACK_DONE (WM_APP + 41)
 
 static HWND s_hwndData = NULL;
 static HWND s_hwndKey = NULL;
@@ -469,13 +472,22 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
     d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw1, btn_y + btn_h }, gtv_i18n("Lưu", "Save"), HIT_DATA_SAVE, TRUE, TRUE, f_btn, dpi);
     bx += bw1 + gap;
     if (s_dataTab == DATA_TAB_GIF) {
+        int bw_dl = dsc(112, dpi);
         d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw_pick, btn_y + btn_h },
                  gtv_i18n("Chọn GIF...", "Add GIF..."), HIT_DATA_PICK_GIF, FALSE, TRUE, f_btn, dpi);
         bx += bw_pick + gap;
+        gboolean busy = gtv_gif_pack_downloading();
+        d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw_dl, btn_y + btn_h },
+                 busy ? gtv_i18n("Đang tải...", "Downloading...")
+                      : gtv_i18n("Tải GIF Dev", "Get Dev GIFs"),
+                 HIT_DATA_DL_GIF, FALSE, !busy, f_btn, dpi);
+        bx += bw_dl + gap;
+        d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
+    } else {
+        d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
+        bx += bw2 + gap;
+        d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw3, btn_y + btn_h }, gtv_i18n("Mở thư mục", "Open folder"), HIT_DATA_FOLDER, FALSE, TRUE, f_btn, dpi);
     }
-    d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw2, btn_y + btn_h }, gtv_i18n("Xóa", "Delete"), HIT_DATA_DELETE, FALSE, s_list.selected >= 0, f_btn, dpi);
-    bx += bw2 + gap;
-    d_button(g, mem, pal, (RECT){ bx, btn_y, bx + bw3, btn_y + btn_h }, gtv_i18n("Mở thư mục", "Open folder"), HIT_DATA_FOLDER, FALSE, TRUE, f_btn, dpi);
     d_button(g, mem, pal, (RECT){ cw - pad - bw4, btn_y, cw - pad, btn_y + btn_h }, gtv_i18n("Đóng", "Close"), HIT_DATA_CLOSE, FALSE, TRUE, f_btn, dpi);
 
     RECT note_rc = { pad, ch - dsc(36, dpi), cw - pad, ch - dsc(8, dpi) };
@@ -483,8 +495,11 @@ static void paint_data_window(HWND hwnd, HDC out_hdc, int cw, int ch) {
         gtv_ui_draw_toast(g, mem, pal, &s_toast, note_rc, f_sub, dpi);
     } else if (s_dataTab == DATA_TAB_GIF) {
         gtv_ui_draw_text_u8(mem,
-                            gtv_i18n("Gõ ::tên (vd ::lgtm, ::shipit, ::bug) rồi nhấn Tab để dán ảnh GIF động vào Zalo, Telegram, Discord, Trình duyệt.",
-                                     "Type ::name (e.g. ::lgtm, ::shipit, ::bug) then press Tab to paste animated GIFs into Zalo, Telegram, Discord, or browsers."),
+                            (data_tab_count() == 0)
+                                ? gtv_i18n("Chưa có GIF nào. Bấm \"Tải GIF Dev\" để tải bộ GIF từ GitHub, hoặc \"Chọn GIF...\" để thêm file của bạn.",
+                                           "No GIFs yet. Click \"Get Dev GIFs\" to download the pack from GitHub, or \"Add GIF...\" to add your own.")
+                                : gtv_i18n("Gõ ::tên (vd ::lgtm, ::shipit) rồi nhấn Tab để chép ảnh GIF, sau đó nhấn Ctrl+V để dán.",
+                                           "Type ::name (e.g. ::lgtm, ::shipit), press Tab to copy the GIF, then Ctrl+V to paste."),
                             &note_rc, pal->text_muted, f_sub, DT_LEFT | DT_WORDBREAK);
     } else {
         gtv_ui_draw_text_u8(mem, gtv_i18n("Thay đổi lưu vào file riêng của bạn. App đang mở phải khởi động lại mới nhận bảng mới.",
@@ -540,6 +555,23 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         }
         case WM_GTV_THEME_CHANGED:
             data_apply_theme(hwnd);
+            return 0;
+        case WM_GTV_GIF_PACK_DONE:
+            clear_gif_thumbs();
+            gtv_ui_list_reset(&s_list);
+            if (lParam == 0) {
+                gchar *msg = g_strdup_printf(gtv_i18n("Đã tải bộ GIF Dev (%u phím tắt mới).",
+                                                      "Dev GIF pack downloaded (%u new shortcuts)."),
+                                             (guint)wParam);
+                gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST, msg, GTV_UI_TOAST_SUCCESS, 2800);
+                g_free(msg);
+            } else {
+                gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                                  gtv_i18n("Không tải được bộ GIF từ GitHub. Kiểm tra mạng/proxy rồi thử lại.",
+                                           "Could not download the GIF pack from GitHub. Check network/proxy and retry."),
+                                  GTV_UI_TOAST_ERROR, 3500);
+            }
+            InvalidateRect(hwnd, NULL, FALSE);
             return 0;
         case WM_TIMER:
             if (wParam == TIMER_DATA_TOAST) {
@@ -635,6 +667,14 @@ static LRESULT CALLBACK DataWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
                 on_save(hwnd);
             } else if (hid == HIT_DATA_PICK_GIF) {
                 on_pick_gif(hwnd);
+            } else if (hid == HIT_DATA_DL_GIF) {
+                if (!gtv_gif_pack_downloading()) {
+                    gtv_gif_pack_download_async(hwnd, WM_GTV_GIF_PACK_DONE);
+                    gtv_ui_toast_show(&s_toast, hwnd, TIMER_DATA_TOAST,
+                                      gtv_i18n("Đang tải bộ GIF Dev từ GitHub...", "Downloading Dev GIF pack from GitHub..."),
+                                      GTV_UI_TOAST_INFO, 2500);
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
             } else if (hid == HIT_DATA_DELETE) {
                 on_delete(hwnd);
             } else if (hid == HIT_DATA_FOLDER) {
