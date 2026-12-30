@@ -372,15 +372,38 @@ void copyGifToClipboardLinux(const char *path) {
         }
     }
     if (copied) {
-        gchar *ns = g_find_program_in_path("notify-send");
-        if (ns) {
-            gchar *argv[] = { ns, const_cast<gchar *>("-t"), const_cast<gchar *>("2000"),
-                              const_cast<gchar *>("GoTV — GIF"),
-                              const_cast<gchar *>(gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
-                                                           "GIF copied. Press Ctrl+V to paste.")),
-                              nullptr };
-            g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
-            g_free(ns);
+        gboolean pasted = FALSE;
+        if (wayland && *wayland) {
+            gchar *wt = g_find_program_in_path("wtype");
+            if (wt) {
+                gchar *sh = g_strdup_printf("sleep 0.06 && %s -M ctrl -k v -m ctrl", wt);
+                gchar *argv[] = { const_cast<gchar *>("/bin/sh"), const_cast<gchar *>("-c"), sh, nullptr };
+                pasted = g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
+                g_free(sh);
+                g_free(wt);
+            }
+        }
+        if (!pasted) {
+            gchar *xd = g_find_program_in_path("xdotool");
+            if (xd) {
+                gchar *sh = g_strdup_printf("sleep 0.06 && %s key --clearmodifiers ctrl+v", xd);
+                gchar *argv[] = { const_cast<gchar *>("/bin/sh"), const_cast<gchar *>("-c"), sh, nullptr };
+                pasted = g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
+                g_free(sh);
+                g_free(xd);
+            }
+        }
+        if (!pasted) {
+            gchar *ns = g_find_program_in_path("notify-send");
+            if (ns) {
+                gchar *argv[] = { ns, const_cast<gchar *>("-t"), const_cast<gchar *>("2000"),
+                                  const_cast<gchar *>("GoTV — GIF"),
+                                  const_cast<gchar *>(gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                                               "GIF copied. Press Ctrl+V to paste.")),
+                                  nullptr };
+                g_spawn_async(nullptr, argv, nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr, nullptr);
+                g_free(ns);
+            }
         }
     }
 }

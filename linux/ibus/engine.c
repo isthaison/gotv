@@ -203,13 +203,34 @@ static void copy_gif_to_clipboard_linux(const gchar *path){
         }
     }
     if(copied){
-        gchar *ns = g_find_program_in_path("notify-send");
-        if(ns){
-            gchar *argv[] = { ns, (gchar*)"-t", (gchar*)"2000", (gchar*)"GoTV — GIF",
-                              (gchar*)gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
-                                               "GIF copied. Press Ctrl+V to paste."), NULL };
-            g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
-            g_free(ns);
+        gboolean pasted = FALSE;
+        if(wayland && *wayland){
+            gchar *wt = g_find_program_in_path("wtype");
+            if(wt){
+                gchar *sh = g_strdup_printf("sleep 0.06 && %s -M ctrl -k v -m ctrl", wt);
+                gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
+                pasted = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+                g_free(sh); g_free(wt);
+            }
+        }
+        if(!pasted){
+            gchar *xd = g_find_program_in_path("xdotool");
+            if(xd){
+                gchar *sh = g_strdup_printf("sleep 0.06 && %s key --clearmodifiers ctrl+v", xd);
+                gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
+                pasted = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+                g_free(sh); g_free(xd);
+            }
+        }
+        if(!pasted){
+            gchar *ns = g_find_program_in_path("notify-send");
+            if(ns){
+                gchar *argv[] = { ns, (gchar*)"-t", (gchar*)"2000", (gchar*)"GoTV — GIF",
+                                  (gchar*)gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                                   "GIF copied. Press Ctrl+V to paste."), NULL };
+                g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+                g_free(ns);
+            }
         }
     }
 }

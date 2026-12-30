@@ -371,6 +371,21 @@ extern void GoTVCheckForUpdates(BOOL manual);
         }
         [currentCandidates removeAllObjects];
         [gifPathsByLabel removeAllObjects];
+        /* Defer Cmd+V by 50ms so the IMK candidate panel closes and the host
+         * input regains clean state before receiving paste. */
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(50 * NSEC_PER_MSEC)),
+                       dispatch_get_main_queue(), ^{
+            CGEventRef down = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)9 /* kVK_ANSI_V */, true);
+            CGEventRef up = CGEventCreateKeyboardEvent(NULL, (CGKeyCode)9 /* kVK_ANSI_V */, false);
+            if (down && up) {
+                CGEventSetFlags(down, kCGEventFlagMaskCommand);
+                CGEventSetFlags(up, kCGEventFlagMaskCommand);
+                CGEventPost(kCGHIDEventTap, down);
+                CGEventPost(kCGHIDEventTap, up);
+            }
+            if (down) CFRelease(down);
+            if (up) CFRelease(up);
+        });
         return;
     }
 
