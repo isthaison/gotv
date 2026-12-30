@@ -13,6 +13,8 @@ on:
 
 jobs:
   build-macos:
+    # Skip duplicate main-branch run on release commits; the v* tag run builds & publishes.
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || !startsWith(github.event.head_commit.message, 'release:')
     runs-on: macos-latest
     # Needed by the Release Asset step (softprops/action-gh-release)
     # to attach the macOS zip on tags.

@@ -12,6 +12,8 @@ on:
 
 jobs:
   build-and-test:
+    # Skip duplicate main-branch run on release commits; the v* tag run builds & publishes.
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || !startsWith(github.event.head_commit.message, 'release:')
     runs-on: ubuntu-latest
     permissions:
       contents: write
