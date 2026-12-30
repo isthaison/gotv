@@ -272,7 +272,7 @@ static void gif_preview_hide(void){
     }
 }
 
-static void copy_gif_to_clipboard_linux(const gchar *path);
+static void copy_gif_to_clipboard_linux(IBusEngine *engine, const gchar *path);
 static void ibus_gotv_engine_reset(IBusGoTVEngine *e);
 static void hide_suggest(IBusGoTVEngine *e, IBusEngine *engine);
 
@@ -491,7 +491,21 @@ static void gif_clip_clear_cb(GtkClipboard *cb, gpointer user_data){
     gif_clip_free((GifClipData*)user_data);
 }
 
-static void copy_gif_to_clipboard_linux(const gchar *path){
+static gboolean forward_ctrl_v_cb(gpointer user_data){
+    IBusEngine *engine = user_data;
+    if(engine && IBUS_IS_ENGINE(engine)){
+        /* Forward Ctrl+V natively through IBus so Wayland never shows the
+         * GNOME "Remote Desktop / Allow Remote Interaction" prompt. */
+        ibus_engine_forward_key_event(engine, IBUS_Control_L, 29, 0);
+        ibus_engine_forward_key_event(engine, IBUS_v, 47, IBUS_CONTROL_MASK);
+        ibus_engine_forward_key_event(engine, IBUS_v, 47, IBUS_CONTROL_MASK | IBUS_RELEASE_MASK);
+        ibus_engine_forward_key_event(engine, IBUS_Control_L, 29, IBUS_CONTROL_MASK | IBUS_RELEASE_MASK);
+        debug_log("[gif_paste] forwarded native Ctrl+V\n");
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void copy_gif_to_clipboard_linux(IBusEngine *engine, const gchar *path){
     if(!path || !*path || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) return;
     gboolean copied = FALSE;
     const gchar *wayland = g_getenv("WAYLAND_DISPLAY");
@@ -547,34 +561,9 @@ static void copy_gif_to_clipboard_linux(const gchar *path){
         }
     }
     if(copied){
-        gboolean pasted = FALSE;
-        if(wayland && *wayland){
-            gchar *wt = g_find_program_in_path("wtype");
-            if(wt){
-                gchar *sh = g_strdup_printf("sleep 0.08 && %s -M ctrl -k v -m ctrl", wt);
-                gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
-                pasted = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
-                g_free(sh); g_free(wt);
-            }
-        }
-        if(!pasted){
-            gchar *xd = g_find_program_in_path("xdotool");
-            if(xd){
-                gchar *sh = g_strdup_printf("sleep 0.08 && %s key --clearmodifiers ctrl+v", xd);
-                gchar *argv[] = { (gchar*)"/bin/sh", (gchar*)"-c", sh, NULL };
-                pasted = g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
-                g_free(sh); g_free(xd);
-            }
-        }
-        if(!pasted){
-            gchar *ns = g_find_program_in_path("notify-send");
-            if(ns){
-                gchar *argv[] = { ns, (gchar*)"-t", (gchar*)"2000", (gchar*)"GoTV — GIF",
-                                  (gchar*)gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
-                                                   "GIF copied. Press Ctrl+V to paste."), NULL };
-                g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
-                g_free(ns);
-            }
+        if(engine){
+            g_object_ref(engine);
+            g_timeout_add_full(G_PRIORITY_DEFAULT, 40, forward_ctrl_v_cb, engine, g_object_unref);
         }
     }
 }
@@ -824,7 +813,7 @@ static gboolean ibus_gotv_engine_process_key_event(IBusEngine *engine, guint key
         if(e->n_candidates>0 && e->candidates){
             gchar *gif_path = NULL;
             if(gtv_gif_parse_candidate(e->candidates[e->cand_cursor], NULL, &gif_path)){
-                copy_gif_to_clipboard_linux(gif_path);
+                copy_gif_to_clipboard_linux(engine, gif_path);
                 g_free(gif_path);
                 ibus_gotv_engine_reset(e);
                 ibus_engine_update_preedit_text(engine, ibus_text_new_from_string(""), 0, FALSE);
@@ -1224,7 +1213,7 @@ static void ibus_gotv_engine_candidate_clicked(IBusEngine *engine, guint index, 
     if(index < (guint)e->n_candidates && e->candidates){
         gchar *gif_path = NULL;
         if(gtv_gif_parse_candidate(e->candidates[index], NULL, &gif_path)){
-            copy_gif_to_clipboard_linux(gif_path);
+            copy_gif_to_clipboard_linux(engine, gif_path);
             g_free(gif_path);
             ibus_gotv_engine_reset(e);
             ibus_engine_update_preedit_text(engine, ibus_text_new_from_string(""), 0, FALSE);
