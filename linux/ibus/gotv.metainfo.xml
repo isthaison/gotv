@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.61" date="2026-12-30">
+      <description>
+        <p>fix(windows): remove SendInput Ctrl+V auto-paste from GIF overlay to stay Symantec-clean; add Linux/macOS GIF auto-paste</p>
+      </description>
+    </release>
     <release version="0.9.60" date="2026-12-30">
       <description>
         <p>feat(windows): auto-paste selected GIF into focused input via deferred 50ms Ctrl+V</p>
