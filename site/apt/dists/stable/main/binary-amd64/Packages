@@ -1,5 +1,5 @@
 Package: gotv
-Version: 0.9.59-1
+Version: 0.9.60-1
 Architecture: amd64
 Maintainer: Thai Son (isthaison) <https://github.com/isthaison/gotv>
 Depends: libglib2.0-0, libgtk-3-0, libgdk-pixbuf-2.0-0, libayatana-appindicator3-1
@@ -8,11 +8,11 @@ Suggests: ibus, libibus-1.0-5
 Conflicts: gotiengviet
 Replaces: gotiengviet
 Provides: gotiengviet
-Filename: pool/main/g/gotv/gotv_0.9.59-1_amd64.deb
-Size: 525958
-MD5sum: b394a767f9094dd39a1d88b86342ba81
-SHA1: 08dec2e45114934b334ababd82fb9657448fd207
-SHA256: b8c6894ebd7d69b3164805aa14987f7c7c7e49ff5b6170847a5c9ed9b1f33550
+Filename: pool/main/g/gotv/gotv_0.9.60-1_amd64.deb
+Size: 526012
+MD5sum: acee9e48d25d840e0c7a9d1a3193f3ec
+SHA1: 1e62426053d7320209eda777250465a967e7718a
+SHA256: 9101d2d6bbb0ecf52f58a20d14ac25f3aa1c73e5143572cb81136b9d50de8892
 Section: utils
 Priority: optional
 Homepage: https://github.com/isthaison/gotv
@@ -21,15 +21,15 @@ Description: Vietnamese Telex/VNI input method in native C
   Offline dictionary suggestions, updated from GitHub; no Go runtime is required.
 
 Package: gotv-fcitx5
-Version: 0.9.59-1
+Version: 0.9.60-1
 Architecture: amd64
 Maintainer: Thai Son (isthaison) <https://github.com/isthaison/gotv>
-Depends: gotv (= 0.9.59-1), fcitx5
-Filename: pool/main/g/gotv-fcitx5/gotv-fcitx5_0.9.59-1_amd64.deb
-Size: 65258
-MD5sum: 3e9884af7738069eaaaf957cf72f3825
-SHA1: 8176ec4ceba1cdf06dd260b28705a6ab27b5cd03
-SHA256: 434f7de5cb3c76928a487229ccc0e9eba839b44f016a373b17d848c2b33ddb08
+Depends: gotv (= 0.9.60-1), fcitx5
+Filename: pool/main/g/gotv-fcitx5/gotv-fcitx5_0.9.60-1_amd64.deb
+Size: 65236
+MD5sum: 4121edcde446f0dee649fc25d229fb99
+SHA1: 5c21111dd95fd0db17dddfc761a60174141aceff
+SHA256: c7b6af2f14247fddc9905ce356fa3369c31a7c04a8d34a8f3e2956bc06edb75f
 Section: utils
 Priority: optional
 Homepage: https://github.com/isthaison/gotv
