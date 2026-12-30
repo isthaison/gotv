@@ -353,7 +353,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clamav clamav-freshclam >/dev/null
-          sudo freshclam --quiet || true
+          sudo systemctl stop clamav-freshclam 2>/dev/null || true
+          sudo freshclam
           set +e
           OUT="$(clamscan --no-summary --infected scan-target/gotv-*-x64-setup.exe 2>&1)"
           RC=$?
@@ -361,7 +362,7 @@ jobs:
           echo "$OUT"
           {
             echo "### ClamAV Open-Source Scan"
-            echo "- Exit code: \`$RC\` (0 = clean, 1 = threat found)"
+            echo "- Exit code: \`$RC\` (0 = clean, 1 = threat found, 2 = scan error)"
             if [ -n "$OUT" ]; then
               echo '```'
               echo "$OUT"
@@ -370,7 +371,7 @@ jobs:
               echo "- Result: **Clean (no threats detected)**"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$RC" -eq 1 ]; then
-            echo "::error::ClamAV detected a threat in Windows installer!"
-            exit 1
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::ClamAV scan failed or detected a threat (exit $RC)!"
+            exit "$RC"
           fi
