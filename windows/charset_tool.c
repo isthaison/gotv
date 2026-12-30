@@ -8,6 +8,7 @@
 
 #include <commdlg.h>
 #include <glib/gstdio.h>
+#include <richedit.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <string.h>
@@ -53,6 +54,7 @@ typedef struct {
     gchar          *dst_status;
     HWND            input_hwnd;
     HWND            output_hwnd;
+    gboolean        is_richedit;
     HFONT           input_font;
     HFONT           output_font;
     HBRUSH          edit_brush;
@@ -362,25 +364,56 @@ static gchar *format_glyph_status(CharsetPane *s, const gchar *font_name, gint c
         s_charset_names[charset]);
 }
 
+static void apply_richedit_style(HWND hwnd, const gchar *font_name, gint charset) {
+    if (!hwnd) return;
+    const GtvUiPalette *pal = gtv_ui_palette();
+    SendMessageW(hwnd, EM_SETBKGNDCOLOR, 0, (LPARAM)pal->surface_rgb);
+    CHARFORMAT2W cf;
+    memset(&cf, 0, sizeof(cf));
+    cf.cbSize = sizeof(cf);
+    cf.dwMask = CFM_COLOR | CFM_FACE | CFM_SIZE | CFM_CHARSET;
+    cf.crTextColor = pal->text_primary;
+    cf.yHeight = 210; /* 10.5pt */
+    cf.bCharSet = (BYTE)((charset == GTV_CHARSET_TCVN3 || charset == GTV_CHARSET_VNI)
+                         ? ANSI_CHARSET : DEFAULT_CHARSET);
+    gunichar2 *face = ct_wide((font_name && *font_name) ? font_name : "Segoe UI");
+    if (face) {
+        lstrcpynW(cf.szFaceName, (LPCWSTR)face, LF_FACESIZE);
+        g_free(face);
+    } else {
+        lstrcpynW(cf.szFaceName, L"Segoe UI", LF_FACESIZE);
+    }
+    SendMessageW(hwnd, EM_SETCHARFORMAT, SCF_DEFAULT, (LPARAM)&cf);
+    SendMessageW(hwnd, EM_SETCHARFORMAT, SCF_ALL, (LPARAM)&cf);
+}
+
 static void update_preview_fonts_and_status(CharsetPane *s) {
     if (!s->parent) return;
     UINT dpi = gtv_ui_dpi(s->parent);
     if (s->input_hwnd) {
-        HFONT hf = make_preview_font(s->src_font_name, s->src_charset, dpi);
-        if (hf) {
-            HFONT old = s->input_font;
-            s->input_font = hf;
-            SendMessageW(s->input_hwnd, WM_SETFONT, (WPARAM)hf, TRUE);
-            if (old) DeleteObject(old);
+        if (s->is_richedit) {
+            apply_richedit_style(s->input_hwnd, s->src_font_name, s->src_charset);
+        } else {
+            HFONT hf = make_preview_font(s->src_font_name, s->src_charset, dpi);
+            if (hf) {
+                HFONT old = s->input_font;
+                s->input_font = hf;
+                SendMessageW(s->input_hwnd, WM_SETFONT, (WPARAM)hf, TRUE);
+                if (old) DeleteObject(old);
+            }
         }
     }
     if (s->output_hwnd) {
-        HFONT hf = make_preview_font(s->dst_font_name, s->dst_charset, dpi);
-        if (hf) {
-            HFONT old = s->output_font;
-            s->output_font = hf;
-            SendMessageW(s->output_hwnd, WM_SETFONT, (WPARAM)hf, TRUE);
-            if (old) DeleteObject(old);
+        if (s->is_richedit) {
+            apply_richedit_style(s->output_hwnd, s->dst_font_name, s->dst_charset);
+        } else {
+            HFONT hf = make_preview_font(s->dst_font_name, s->dst_charset, dpi);
+            if (hf) {
+                HFONT old = s->output_font;
+                s->output_font = hf;
+                SendMessageW(s->output_hwnd, WM_SETFONT, (WPARAM)hf, TRUE);
+                if (old) DeleteObject(old);
+            }
         }
     }
     g_free(s->src_status);
@@ -546,23 +579,42 @@ static void create_font_family(HWND parent, CharsetPane *s) {
 
 /* ---- Child EDIT lifecycle ---- */
 static void ensure_edits(CharsetPane *s, HWND parent) {
+    static gboolean msftedit_loaded = FALSE;
+    static HMODULE  msftedit_mod = NULL;
+    if (!msftedit_loaded) {
+        msftedit_loaded = TRUE;
+        msftedit_mod = LoadLibraryW(L"Msftedit.dll");
+    }
+    const wchar_t *cls = msftedit_mod ? L"RICHEDIT50W" : L"EDIT";
+    s->is_richedit = (msftedit_mod != NULL);
+
     if (!s->input_hwnd) {
+        /* RichEdit 5.0 (Msftedit.dll) is natively TSF-aware and UTF-16 Unicode.
+         * Plain Win32 EDIT uses CUAS ANSI bridging on non-Vietnamese locales,
+         * which corrupts Vietnamese (ơ->o, đ->d, ạ->?) and reverses words. */
         s->input_hwnd = CreateWindowExW(
-            0, L"EDIT", L"",
+            0, cls, L"",
             WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | ES_NOHIDESEL | WS_VSCROLL,
             0, 0, 100, 60, parent, (HMENU)(UINT_PTR)IDC_CT_INPUT_EDIT,
             GetModuleHandleW(NULL), NULL);
+        if (s->is_richedit) {
+            SendMessageW(s->input_hwnd, EM_SETTEXTMODE, TM_PLAINTEXT, 0);
+            SendMessageW(s->input_hwnd, EM_SETEVENTMASK, 0, ENM_CHANGE);
+        }
         gtv_ui_apply_control_theme(s->input_hwnd);
     }
     if (!s->output_hwnd) {
         s->output_hwnd = CreateWindowExW(
-            0, L"EDIT", L"",
+            0, cls, L"",
             WS_CHILD | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL,
             0, 0, 100, 60, parent, (HMENU)(UINT_PTR)IDC_CT_OUTPUT_EDIT,
             GetModuleHandleW(NULL), NULL);
+        if (s->is_richedit) {
+            SendMessageW(s->output_hwnd, EM_SETTEXTMODE, TM_PLAINTEXT, 0);
+        }
         gtv_ui_apply_control_theme(s->output_hwnd);
     }
-    if (!s->input_font || !s->output_font)
+    if ((!s->is_richedit && (!s->input_font || !s->output_font)) || !s->src_status)
         update_preview_fonts_and_status(s);
 }
 
@@ -597,6 +649,8 @@ static void convert_input_to_output(CharsetPane *s, HWND parent, gboolean show_t
     g_free(conv);
     if (out_w) {
         SetWindowTextW(s->output_hwnd, (LPCWSTR)out_w);
+        if (s->is_richedit)
+            apply_richedit_style(s->output_hwnd, s->dst_font_name, s->dst_charset);
         g_free(out_w);
     }
     if (show_toast)
@@ -670,10 +724,12 @@ void gtv_charset_pane_theme_changed(HWND parent) {
     if (s_ct.edit_brush) { DeleteObject(s_ct.edit_brush); s_ct.edit_brush = NULL; }
     if (s_ct.input_hwnd) {
         gtv_ui_apply_control_theme(s_ct.input_hwnd);
+        if (s_ct.is_richedit) apply_richedit_style(s_ct.input_hwnd, s_ct.src_font_name, s_ct.src_charset);
         InvalidateRect(s_ct.input_hwnd, NULL, TRUE);
     }
     if (s_ct.output_hwnd) {
         gtv_ui_apply_control_theme(s_ct.output_hwnd);
+        if (s_ct.is_richedit) apply_richedit_style(s_ct.output_hwnd, s_ct.dst_font_name, s_ct.dst_charset);
         InvalidateRect(s_ct.output_hwnd, NULL, TRUE);
     }
 }
