@@ -276,8 +276,8 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
         gtk_window_set_resizable(GTK_WINDOW(gif_popup_win), FALSE);
         gtk_style_context_add_class(gtk_widget_get_style_context(gif_popup_win), "gtv-gif-popup");
 
-        gif_popup_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-        gtk_container_set_border_width(GTK_CONTAINER(gif_popup_box), 5);
+        gif_popup_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+        gtk_container_set_border_width(GTK_CONTAINER(gif_popup_box), 4);
         gtk_container_add(GTK_CONTAINER(gif_popup_win), gif_popup_box);
     }
 
@@ -295,7 +295,8 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
     gif_popup_engine = e;
     for(int i = 0; i < e->n_candidates; i++){
         GtkWidget *eb = gtk_event_box_new();
-        GtkWidget *card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+        GtkWidget *card = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_widget_set_halign(card, GTK_ALIGN_FILL);
         gtk_widget_set_valign(card, GTK_ALIGN_CENTER);
         GtkStyleContext *cctx = gtk_widget_get_style_context(card);
         gtk_style_context_add_class(cctx, "gtv-gif-card");
@@ -304,7 +305,7 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
         gchar *lbl = NULL, *path = NULL;
         if(gtv_gif_parse_candidate(e->candidates[i], &lbl, &path)){
             GtkWidget *img = gtk_image_new();
-            gtk_widget_set_size_request(img, 64, 64);
+            gtk_widget_set_size_request(img, 40, 40);
             if(path && g_file_test(path, G_FILE_TEST_IS_REGULAR)){
                 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
                 GdkPixbufAnimation *anim = gdk_pixbuf_animation_new_from_file(path, NULL);
@@ -312,7 +313,7 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
                     gtk_image_set_from_animation(GTK_IMAGE(img), anim);
                     g_object_unref(anim);
                 } else {
-                    GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, 64, 64, TRUE, NULL);
+                    GdkPixbuf *pb = gdk_pixbuf_new_from_file_at_scale(path, 40, 40, TRUE, NULL);
                     if(pb){
                         gtk_image_set_from_pixbuf(GTK_IMAGE(img), pb);
                         g_object_unref(pb);
@@ -323,16 +324,18 @@ static gboolean gif_preview_update(IBusGoTVEngine *e){
             gtk_box_pack_start(GTK_BOX(card), img, FALSE, FALSE, 0);
 
             GtkWidget *label = gtk_label_new(lbl ? lbl : "");
+            gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
             gtk_style_context_add_class(gtk_widget_get_style_context(label), "gtv-gif-label");
-            gtk_label_set_max_width_chars(GTK_LABEL(label), 12);
+            gtk_label_set_max_width_chars(GTK_LABEL(label), 24);
             gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-            gtk_box_pack_start(GTK_BOX(card), label, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(card), label, TRUE, TRUE, 0);
             g_free(lbl);
             g_free(path);
         } else {
             GtkWidget *label = gtk_label_new(e->candidates[i] ? e->candidates[i] : "");
+            gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
             gtk_style_context_add_class(gtk_widget_get_style_context(label), "gtv-cand-label");
-            gtk_box_pack_start(GTK_BOX(card), label, FALSE, FALSE, 0);
+            gtk_box_pack_start(GTK_BOX(card), label, TRUE, TRUE, 0);
         }
 
         gtk_container_add(GTK_CONTAINER(eb), card);
