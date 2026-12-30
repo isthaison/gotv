@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.62" date="2026-12-30">
+      <description>
+        <p>chore(windows): keep v0.9.59 Windows codebase cleanly packaged as v0.9.62</p>
+      </description>
+    </release>
     <release version="0.9.61" date="2026-12-30">
       <description>
         <p>fix(windows): remove SendInput Ctrl+V auto-paste from GIF overlay to stay Symantec-clean; add Linux/macOS GIF auto-paste</p>
