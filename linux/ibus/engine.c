@@ -491,21 +491,8 @@ static void gif_clip_clear_cb(GtkClipboard *cb, gpointer user_data){
     gif_clip_free((GifClipData*)user_data);
 }
 
-static gboolean forward_ctrl_v_cb(gpointer user_data){
-    IBusEngine *engine = user_data;
-    if(engine && IBUS_IS_ENGINE(engine)){
-        /* Forward Ctrl+V natively through IBus so Wayland never shows the
-         * GNOME "Remote Desktop / Allow Remote Interaction" prompt. */
-        ibus_engine_forward_key_event(engine, IBUS_Control_L, 29, 0);
-        ibus_engine_forward_key_event(engine, IBUS_v, 47, IBUS_CONTROL_MASK);
-        ibus_engine_forward_key_event(engine, IBUS_v, 47, IBUS_CONTROL_MASK | IBUS_RELEASE_MASK);
-        ibus_engine_forward_key_event(engine, IBUS_Control_L, 29, IBUS_CONTROL_MASK | IBUS_RELEASE_MASK);
-        debug_log("[gif_paste] forwarded native Ctrl+V\n");
-    }
-    return G_SOURCE_REMOVE;
-}
-
 static void copy_gif_to_clipboard_linux(IBusEngine *engine, const gchar *path){
+    (void)engine;
     if(!path || !*path || !g_file_test(path, G_FILE_TEST_IS_REGULAR)) return;
     gboolean copied = FALSE;
     const gchar *wayland = g_getenv("WAYLAND_DISPLAY");
@@ -561,9 +548,16 @@ static void copy_gif_to_clipboard_linux(IBusEngine *engine, const gchar *path){
         }
     }
     if(copied){
-        if(engine){
-            g_object_ref(engine);
-            g_timeout_add_full(G_PRIORITY_DEFAULT, 40, forward_ctrl_v_cb, engine, g_object_unref);
+        /* Clipboard-only (matches Windows): avoid synthetic Ctrl+V which either
+         * triggers GNOME Wayland's Remote Desktop prompt (xdotool) or is ignored
+         * by Electron/Chromium apps (ibus_engine_forward_key_event). */
+        gchar *ns = g_find_program_in_path("notify-send");
+        if(ns){
+            gchar *argv[] = { ns, (gchar*)"-t", (gchar*)"1800", (gchar*)"GoTV — GIF",
+                              (gchar*)gtv_i18n("Đã chép ảnh GIF. Nhấn Ctrl+V để dán.",
+                                               "GIF copied. Press Ctrl+V to paste."), NULL };
+            g_spawn_async(NULL, argv, NULL, G_SPAWN_DEFAULT, NULL, NULL, NULL, NULL);
+            g_free(ns);
         }
     }
 }
