@@ -28,6 +28,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.0.2" date="2026-12-30">
+      <description>
+        <p>Unified vertical animated GIF popup on Linux IBus (clipboard-only with paste hint) and RichEdit 5.0 UTF-16 fix for Windows charset converter</p>
+      </description>
+    </release>
     <release version="1.0.1" date="2026-12-30">
       <description>
         <p>Embed Macro/Emoji/GIF in Settings, add IBus animated GIF preview popup, and fix Windows charset converter display</p>

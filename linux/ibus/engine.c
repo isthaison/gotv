@@ -1323,7 +1323,7 @@ static void bus_connected_cb(IBusBus *b, gpointer user_data){
         c = ibus_component_new_from_file("/usr/share/ibus/component/gotv.xml");
     }
     if(!c){
-        c = ibus_component_new("org.freedesktop.IBus.GoTV","GoTV Engine (thuần hệ thống)","1.0.1","MIT","Thai Son (isthaison)","https://github.com/isthaison/gotv","/usr/libexec/ibus-engine-gotv --ibus","gotv");
+        c = ibus_component_new("org.freedesktop.IBus.GoTV","GoTV Engine (thuần hệ thống)","1.0.2","MIT","Thai Son (isthaison)","https://github.com/isthaison/gotv","/usr/libexec/ibus-engine-gotv --ibus","gotv");
         IBusEngineDesc *d = ibus_engine_desc_new_varargs(
             "name", "gotv",
             "longname", "GoTV",
