@@ -306,65 +306,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # ── WinGet Community Submission ──────────────────────────────
-      # Sinh manifest từ template rồi submit. Dùng `submit` (không phải
-      # `update`) để lần đầu gói chưa có trong winget-pkgs vẫn hoạt động.
-      - name: Generate WinGet manifests
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          $conf = @{}
-          Get-Content project.conf | ForEach-Object {
-            if ($_ -match '^([A-Z0-9_]+)=(.*)$') { $conf[$matches[1]] = $matches[2].Trim() }
-          }
-          $pkgId = if ($conf['PACKAGE_ID']) { $conf['PACKAGE_ID'] } else { 'isthaison.GoTV' }
-          $pkgPath = $pkgId -replace '\.', '/'
-          "WINGET_PKG_ID=$pkgId" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "WINGET_PKG_PATH=$pkgPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $ver = $env:APP_VERSION
-          $dir = "packaging/winget/$pkgPath/$ver"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          Copy-Item "packaging/winget/template/*" $dir -Force
-          $exe = "gotv-$ver-x64-setup.exe"
-          if (!(Test-Path $exe)) { throw "Missing $exe" }
-          $sha = (Get-FileHash $exe -Algorithm SHA256).Hash
-          $date = (Get-Date -Format "yyyy-MM-dd")
-          Get-ChildItem $dir -Filter *.yaml | ForEach-Object {
-            $c = Get-Content $_.FullName -Raw
-            $c = $c.Replace("__VERSION__", $ver).Replace("__SHA256__", $sha).Replace("__DATE__", $date)
-            Set-Content -Path $_.FullName -Value $c -NoNewline
-          }
-          Get-ChildItem $dir
-
-      - name: Check for open WinGet PR
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $pkgId = $env:WINGET_PKG_ID
-          $q = [uri]::EscapeDataString("repo:microsoft/winget-pkgs $pkgId in:title type:pr state:open")
-          $resp = gh api "search/issues?q=$q" | ConvertFrom-Json
-          if ($resp.total_count -gt 0) {
-            Write-Warning "Đã có PR WinGet đang mở cho $pkgId — bỏ qua submit để tránh trùng."
-            "WINGET_SKIP=1" | Out-File -FilePath $env:GITHUB_ENV -Append
-          }
-
-      - name: Submit to WinGet Community Repository
-        if: startsWith(github.ref, 'refs/tags/v') && env.WINGET_SKIP != '1'
-        shell: pwsh
-        env:
-          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN || secrets.WINGET_CREATE_GITHUB_TOKEN }}
-        run: |
-          $dir = "packaging/winget/$($env:WINGET_PKG_PATH)/$env:APP_VERSION"
-          if ([string]::IsNullOrWhiteSpace($env:WINGET_TOKEN)) {
-            Write-Warning "WINGET_TOKEN chưa cấu hình — bỏ qua submit. Manifests đã tạo tại $dir"
-            exit 0
-          }
-          Write-Host "Downloading latest wingetcreate..."
-          Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "wingetcreate.exe"
-          .\wingetcreate.exe validate $dir
-          .\wingetcreate.exe submit $dir --token $env:WINGET_TOKEN
+      # WinGet submission runs in the dedicated `publish-winget` job below
+      # after both x64 and ARM64 installers are built.
 
   # ── Free & Open-Source AV Scan (ClamAV GPL, no API key) ──────────
   clamav-scan:
@@ -530,3 +473,83 @@ jobs:
           files: gotv-*-arm64-setup.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── WinGet Community Submission (x64 + ARM64) ───────────────────
+  publish-winget:
+    needs: [build-windows, build-windows-arm64]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download x64 installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gotv-windows-setup
+          path: winget-assets
+
+      - name: Download ARM64 installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: gotv-windows-arm64-setup
+          path: winget-assets
+
+      - name: Generate WinGet manifests (x64 + arm64)
+        shell: pwsh
+        run: |
+          $conf = @{}
+          Get-Content project.conf | ForEach-Object {
+            if ($_ -match '^([A-Z0-9_]+)=(.*)$') { $conf[$matches[1]] = $matches[2].Trim() }
+          }
+          $pkgId = if ($conf['PACKAGE_ID']) { $conf['PACKAGE_ID'] } else { 'isthaison.GoTV' }
+          $pkgPath = $pkgId -replace '\.', '/'
+          $ver = "$env:GITHUB_REF".Replace('refs/tags/v', '')
+          "WINGET_PKG_ID=$pkgId" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WINGET_PKG_PATH=$pkgPath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $dir = "packaging/winget/$pkgPath/$ver"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "packaging/winget/template/*" $dir -Force
+          $x64 = "winget-assets/gotv-$ver-x64-setup.exe"
+          $arm64 = "winget-assets/gotv-$ver-arm64-setup.exe"
+          if (!(Test-Path $x64)) { throw "Missing $x64" }
+          if (!(Test-Path $arm64)) { throw "Missing $arm64" }
+          $sha64 = (Get-FileHash $x64 -Algorithm SHA256).Hash
+          $shaArm = (Get-FileHash $arm64 -Algorithm SHA256).Hash
+          $date = (Get-Date -Format "yyyy-MM-dd")
+          Get-ChildItem $dir -Filter *.yaml | ForEach-Object {
+            $c = Get-Content $_.FullName -Raw
+            $c = $c.Replace("__VERSION__", $ver).Replace("__SHA256_ARM64__", $shaArm).Replace("__SHA256__", $sha64).Replace("__DATE__", $date)
+            Set-Content -Path $_.FullName -Value $c -NoNewline
+          }
+          Get-ChildItem $dir
+
+      - name: Check for open WinGet PR
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $pkgId = $env:WINGET_PKG_ID
+          $q = [uri]::EscapeDataString("repo:microsoft/winget-pkgs $pkgId in:title type:pr state:open")
+          $resp = gh api "search/issues?q=$q" | ConvertFrom-Json
+          if ($resp.total_count -gt 0) {
+            Write-Warning "Đã có PR WinGet đang mở cho $pkgId — bỏ qua submit để tránh trùng."
+            "WINGET_SKIP=1" | Out-File -FilePath $env:GITHUB_ENV -Append
+          }
+
+      - name: Submit to WinGet Community Repository
+        if: env.WINGET_SKIP != '1'
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN || secrets.WINGET_CREATE_GITHUB_TOKEN }}
+        run: |
+          $dir = "packaging/winget/$($env:WINGET_PKG_PATH)/$env:APP_VERSION"
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_TOKEN)) {
+            Write-Warning "WINGET_TOKEN chưa cấu hình — bỏ qua submit. Manifests đã tạo tại $dir"
+            exit 0
+          }
+          Write-Host "Downloading latest wingetcreate..."
+          Invoke-WebRequest -Uri "https://aka.ms/wingetcreate/latest" -OutFile "wingetcreate.exe"
+          .\wingetcreate.exe validate $dir
+          .\wingetcreate.exe submit $dir --token $env:WINGET_TOKEN

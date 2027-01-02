@@ -12,7 +12,7 @@ mã nguồn.
 | Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
 | Debian/Ubuntu (APT) | `sudo apt install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/apt/> |
 | Fedora/RHEL/Rocky/Alma (DNF) | `sudo dnf install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/rpm/> |
-| Windows (Winget) | `winget install isthaison.GoTV` | ✅ Đã duyệt (PR [#516748](https://github.com/microsoft/winget-pkgs/pull/516748), 0.9.43) · ⏳ PR [#525292](https://github.com/microsoft/winget-pkgs/pull/525292) (1.0.4) chờ duyệt |
+| Windows (Winget) | `winget install isthaison.GoTV` | ✅ Đã duyệt — 0.9.43 (PR [#516748](https://github.com/microsoft/winget-pkgs/pull/516748)), 1.0.4 (PR [#525292](https://github.com/microsoft/winget-pkgs/pull/525292)) |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow; AUR đang tạm đóng đăng ký |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Tài khoản `isthaison` đã xác minh email; chờ đăng nhập tạo project COPR |
 | macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
@@ -32,10 +32,11 @@ Actions**. Không có token thì bước submit chỉ cảnh báo và bỏ qua, 
 sinh ra trong workspace.
 
 Trạng thái hiện tại: **`isthaison.GoTV`** đã chính thức được merge vào `microsoft/winget-pkgs`
-qua PR **[#516748](https://github.com/microsoft/winget-pkgs/pull/516748)** (bản **0.9.43**,
-thay thế #476263). Hiện người dùng có thể cài trực tiếp bằng `winget install isthaison.GoTV`.
-Để CI tự động đẩy bản mới (như **1.0.4+**) mỗi khi tag release, chỉ cần thêm secret
-**`WINGET_TOKEN`** trong Settings → Secrets and variables → Actions.
+qua PR **[#516748](https://github.com/microsoft/winget-pkgs/pull/516748)** (bản **0.9.43**)
+và **[#525292](https://github.com/microsoft/winget-pkgs/pull/525292)** (bản **1.0.4**).
+Hiện người dùng có thể cài/nâng cấp trực tiếp bằng `winget install isthaison.GoTV`
+hoặc `winget upgrade isthaison.GoTV`. Từ bản `1.1.0+`, CI tự động đóng gói cả
+`x64` và `arm64` trong cùng một manifest qua job `publish-winget`.
 
 > Vì sao trước đây không lên Winget: workflow cũ gọi `wingetcreate update
 > isthaison.GoTV`, nhưng gói **chưa từng tồn tại** trong `winget-pkgs` nên `update`
