@@ -678,6 +678,9 @@ void GoTVState::acceptCandidate(const std::string &word) {
     if (engine_) {
         engine_->learnCandidate(activeQuery_, word);
     }
+    if (!sentenceContext_.empty() && !isEmojiPrefix(activeQuery_)) {
+        gtv_ngram_learn(sentenceContext_.c_str(), word.c_str());
+    }
     appendContext(word.c_str());
     inputContext_->commitString(word);
     clear();

@@ -109,6 +109,8 @@ gboolean gtv_fixes_learn(GHashTable *map, const gchar *bad_word, const gchar *go
 gchar *gtv_fixes_lookup(GHashTable *map, const gchar *word);
 void gtv_learned_completions(GHashTable *set, const gchar *prefix, GPtrArray *out, guint max);
 void gtv_ngram_predict(const gchar *context, const gchar *prefix, GPtrArray *out, guint max);
+void gtv_ngram_learn(const gchar *context, const gchar *word);
+gboolean gtv_ngram_save(void);
 void gtv_ngram_reload(void);
 gboolean gtv_apply_key(GArray *buf, gunichar key, GtvMode mode, gboolean modern);
 void gtv_compose(GArray *buf, gunichar key, GtvMode mode, gboolean modern);

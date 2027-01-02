@@ -1183,6 +1183,32 @@ static void test_ngram(void) {
     g_ptr_array_unref(ctx);
 }
 
+static void test_ngram_learn(void) {
+    GtvConfig cfg = {.mode = GTV_TELEX, .modern = TRUE, .suggest_enabled = TRUE};
+    /* Teach personal bigram frequency: "kế hoạch" ×3 > "kế toán" ×1 */
+    gtv_ngram_learn("lập kế ", "toán");
+    gtv_ngram_learn("lập kế ", "hoạch");
+    gtv_ngram_learn("lập kế ", "hoạch");
+    gtv_ngram_learn("lập kế ", "hoạch");
+
+    /* Reload from disk to verify persistence */
+    gtv_ngram_reload();
+
+    GPtrArray *res = gtv_suggest_combined(&cfg, "lập kế ", "", FALSE);
+    g_assert_nonnull(res);
+    g_assert_cmpuint(res->len, >=, 2);
+    g_assert_cmpstr(g_ptr_array_index(res, 0), ==, "hoạch");
+    g_assert_cmpstr(g_ptr_array_index(res, 1), ==, "toán");
+    g_ptr_array_unref(res);
+
+    /* Accent-folded prefix match on learned entry */
+    GPtrArray *folded = gtv_suggest_combined(&cfg, "lập kế ", "h", FALSE);
+    g_assert_nonnull(folded);
+    g_assert_cmpuint(folded->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(folded, 0), ==, "hoạch");
+    g_ptr_array_unref(folded);
+}
+
 int main(int argc,char **argv) {
     /* Isolate user dirs: suggestions must come from shipped seeds only,
      * never from the developer's real ~/.config files. */
@@ -1199,6 +1225,7 @@ int main(int argc,char **argv) {
     g_test_add_func("/support/app-dicts",test_app_dicts);
     g_test_add_func("/support/suggest-combined",test_suggest_combined);
     g_test_add_func("/support/ngram",test_ngram);
+    g_test_add_func("/support/ngram-learn",test_ngram_learn);
     g_test_add_func("/support/spelling",test_spelling);
     g_test_add_func("/support/macro-and-emoji",test_macro_and_emoji);
     g_test_add_func("/support/dynamic-macros",test_dynamic_macros);
