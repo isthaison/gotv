@@ -1226,11 +1226,11 @@ static void test_ngram_realistic(void) {
     g_assert_cmpstr(g_ptr_array_index(p2, 0), ==, "này");
     g_ptr_array_unref(p2);
 
-    /* 3. Office/chat context: "Trân trọng " -> "kính" */
+    /* 3. Office/chat context: "Trân trọng " -> "kính chào" (from data/ngrams.txt) */
     GPtrArray *p3 = gtv_suggest_combined(&cfg, "Cảm ơn bạn. Trân trọng ", "k", FALSE);
     g_assert_nonnull(p3);
     g_assert_cmpuint(p3->len, >=, 1);
-    g_assert_cmpstr(g_ptr_array_index(p3, 0), ==, "kính");
+    g_assert_cmpstr(g_ptr_array_index(p3, 0), ==, "kính chào");
     g_ptr_array_unref(p3);
 
     /* 4. External ngrams.txt overlay (weighted + simple list) takes priority over built-in */
