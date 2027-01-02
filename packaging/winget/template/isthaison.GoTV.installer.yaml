@@ -16,5 +16,8 @@ Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/isthaison/gotv/releases/download/v__VERSION__/gotv-__VERSION__-x64-setup.exe
   InstallerSha256: __SHA256__
+- Architecture: arm64
+  InstallerUrl: https://github.com/isthaison/gotv/releases/download/v__VERSION__/gotv-__VERSION__-arm64-setup.exe
+  InstallerSha256: __SHA256_ARM64__
 ManifestType: installer
 ManifestVersion: 1.28.0
