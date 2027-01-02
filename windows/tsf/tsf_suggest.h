@@ -52,6 +52,10 @@ void gtv_suggest_accept_index(CGtvTextService *service, ITfContext *pic, gint in
  * TRUE when Tab must take the engine macro path instead of the highlight. */
 gboolean gtv_suggest_has_exact_match(CGtvTextService *service);
 
+/* Record committed word for next-word n-gram prediction and online learning. */
+void gtv_suggest_note_commit(const gchar *text);
+void gtv_suggest_clear_context(void);
+
 #ifdef __cplusplus
 }
 #endif
