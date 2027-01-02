@@ -102,6 +102,12 @@ void gtv_suggest_combined_for_app_async(const GtvConfig *config, const gchar *ap
                                         const gchar *context, const gchar *preedit, gboolean bad,
                                         GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data);
 GPtrArray *gtv_suggest_combined_finish(GAsyncResult *res, GError **error);
+/* Lightweight offline next-word prediction & safe single-file backup. */
+void gtv_tables_reload(void);
+void gtv_ngram_stats(guint *out_contexts, guint *out_entries);
+void gtv_ngram_reload(void);
+gint gtv_backup_export(const gchar *config_dir, const gchar *out_path, GError **error);
+gint gtv_backup_import(const gchar *config_dir, const gchar *in_path, GError **error);
 /* Self-update against GitHub releases. Check/download need curl and network;
  * parse/compare/throttle are offline. Out strings belong to the caller. */
 typedef enum { GTV_UPDATE_AVAILABLE, GTV_UPDATE_CURRENT, GTV_UPDATE_ERROR } GtvUpdateStatus;
