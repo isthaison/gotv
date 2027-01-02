@@ -39,6 +39,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
     NSString *candidateTyped;
     GHashTable *learnedWords;
     GHashTable *learnedFixes;
+    GString *sentenceContext;
 }
 - (void)showBuffer:(id)sender;
 - (void)commitBuffer:(id)sender;
@@ -46,9 +47,31 @@ extern void GoTVCheckForUpdates(BOOL manual);
 - (void)updateCandidatesForBuffer:(const gchar *)buf client:(id)sender;
 - (void)acceptCandidate:(NSString *)cand client:(id)sender;
 - (void)ensureLearned;
+- (void)recordCommittedText:(const gchar *)text;
 @end
 
 @implementation GoTVInputController
+
+- (void)recordCommittedText:(const gchar *)text {
+    if (!sentenceContext || !text || !*text) return;
+    if (strpbrk(text, ".!?;\r\n")) {
+        g_string_assign(sentenceContext, "");
+        return;
+    }
+    if (sentenceContext->len > 0) {
+        if (suggestEnabled) gtv_ngram_learn(sentenceContext->str, text);
+        g_string_append_c(sentenceContext, ' ');
+    }
+    g_string_append(sentenceContext, text);
+    if (sentenceContext->len > 128) {
+        const gchar *sp = strchr(sentenceContext->str + sentenceContext->len / 2, ' ');
+        if (sp && *(sp + 1)) {
+            g_string_erase(sentenceContext, 0, (gssize)(sp + 1 - sentenceContext->str));
+        } else {
+            g_string_assign(sentenceContext, "");
+        }
+    }
+}
 
 - (id)initWithServer:(id)server delegate:(id)delegate client:(id)inputClient
 {
@@ -63,6 +86,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
         suggestEnabled = config.suggest_enabled;
         gtv_config_clear(&config);
         composing = NO;
+        sentenceContext = g_string_new("");
 
         currentCandidates = [[NSMutableArray alloc] init];
         gifPathsByLabel = [[NSMutableDictionary alloc] init];
@@ -107,6 +131,10 @@ extern void GoTVCheckForUpdates(BOOL manual);
     if (candidateTyped) {
         [candidateTyped release];
         candidateTyped = nil;
+    }
+    if (sentenceContext) {
+        g_string_free(sentenceContext, TRUE);
+        sentenceContext = NULL;
     }
     if (learnedWords) {
         g_hash_table_destroy(learnedWords);
@@ -296,7 +324,8 @@ extern void GoTVCheckForUpdates(BOOL manual);
                 bundleId = [[[NSWorkspace sharedWorkspace] frontmostApplication] bundleIdentifier];
             }
             const gchar *appId = (bundleId && [bundleId length] > 0) ? [bundleId UTF8String] : NULL;
-            GPtrArray *comp_sugs = gtv_suggest_combined_for_app(&cfg, appId, "", buf, FALSE);
+            const gchar *ctx = (sentenceContext && sentenceContext->len > 0) ? sentenceContext->str : "";
+            GPtrArray *comp_sugs = gtv_suggest_combined_for_app(&cfg, appId, ctx, buf, FALSE);
             if (comp_sugs && comp_sugs->len > 0) {
                 for (guint i = 0; i < comp_sugs->len && out->len < 5; i++) {
                     const gchar *cand = (const gchar *)comp_sugs->pdata[i];
@@ -405,6 +434,7 @@ extern void GoTVCheckForUpdates(BOOL manual);
             gtv_fixes_save(learnedFixes, fp);
             g_free(fp);
         }
+        [self recordCommittedText:candUtf8];
     }
 
     gtv_engine_reset(engine);
@@ -554,10 +584,11 @@ extern void GoTVCheckForUpdates(BOOL manual);
 
     if (commit) {
         NSString *ns = [self utf8String:commit];
-        g_free(commit);
         if (ns) {
             [sender insertText:ns replacementRange:NSMakeRange(NSNotFound, NSNotFound)];
         }
+        [self recordCommittedText:commit];
+        g_free(commit);
         gtv_engine_reset(engine);
         composing = NO;
         if (candidates && [candidates isVisible]) {

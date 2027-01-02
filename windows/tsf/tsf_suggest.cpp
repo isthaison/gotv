@@ -101,6 +101,7 @@ typedef struct {
     BOOL ui_host_draws;
     CGtvTextService *active_service;
     ITfContext *active_pic;
+    gchar sentence_ctx[160];
 } SuggestState;
 
 static SuggestState g_suggest;
@@ -1309,8 +1310,13 @@ void gtv_suggest_on_key(CGtvTextService *service, ITfContext *pic) {
             }
             self_init = TRUE;
         }
-        /* Prefix completions only (works for vi, tsql, c, csharp, en, etc.) */
-        GPtrArray *comp_sugs = gtv_suggest_combined_for_app(&cfg, self_app[0] ? self_app : NULL, "", buf, FALSE);
+        /* Snapshot rolling sentence context for next-word n-gram ranking */
+        gchar ctx_copy[160] = {0};
+        EnterCriticalSection(&g_suggest.cs);
+        g_strlcpy(ctx_copy, g_suggest.sentence_ctx, sizeof(ctx_copy));
+        LeaveCriticalSection(&g_suggest.cs);
+        /* Prefix completions + contextual n-gram ranking */
+        GPtrArray *comp_sugs = gtv_suggest_combined_for_app(&cfg, self_app[0] ? self_app : NULL, ctx_copy, buf, FALSE);
         if (comp_sugs && comp_sugs->len > 0) {
             collect_unique_candidates(out, comp_sugs, GTV_SUGGEST_MAX);
         }
@@ -1372,4 +1378,45 @@ void gtv_suggest_on_key(CGtvTextService *service, ITfContext *pic) {
     }
     for (guint i = 0; i < n; i++)
         g_free(snapshot[i]);
+}
+
+extern "C" void gtv_suggest_note_commit(const gchar *text) {
+    if (!text || !*text) return;
+    suggest_init_once();
+    if (strpbrk(text, ".!?;\r\n")) {
+        EnterCriticalSection(&g_suggest.cs);
+        g_suggest.sentence_ctx[0] = '\0';
+        LeaveCriticalSection(&g_suggest.cs);
+        return;
+    }
+    gchar prev_ctx[160] = {0};
+    EnterCriticalSection(&g_suggest.cs);
+    g_strlcpy(prev_ctx, g_suggest.sentence_ctx, sizeof(prev_ctx));
+    gsize cur = strlen(g_suggest.sentence_ctx);
+    gsize add = strlen(text);
+    if (cur + add + 2 >= sizeof(g_suggest.sentence_ctx)) {
+        const gchar *sp = strchr(g_suggest.sentence_ctx + cur / 2, ' ');
+        if (sp && *(sp + 1)) {
+            memmove(g_suggest.sentence_ctx, sp + 1, strlen(sp + 1) + 1);
+        } else {
+            g_suggest.sentence_ctx[0] = '\0';
+        }
+        cur = strlen(g_suggest.sentence_ctx);
+    }
+    if (cur > 0 && cur + 1 < sizeof(g_suggest.sentence_ctx)) {
+        g_suggest.sentence_ctx[cur++] = ' ';
+        g_suggest.sentence_ctx[cur] = '\0';
+    }
+    g_strlcat(g_suggest.sentence_ctx, text, sizeof(g_suggest.sentence_ctx));
+    LeaveCriticalSection(&g_suggest.cs);
+    if (prev_ctx[0]) {
+        gtv_ngram_learn(prev_ctx, text);
+    }
+}
+
+extern "C" void gtv_suggest_clear_context(void) {
+    suggest_init_once();
+    EnterCriticalSection(&g_suggest.cs);
+    g_suggest.sentence_ctx[0] = '\0';
+    LeaveCriticalSection(&g_suggest.cs);
 }

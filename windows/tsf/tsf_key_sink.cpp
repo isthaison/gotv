@@ -86,6 +86,7 @@ static void NotifyWordFromCommit(const gchar *commit) {
     if (prev > commit) {
         gchar *wordonly = g_strndup(commit, prev - commit);
         NotifyTrayWord(wordonly);
+        gtv_suggest_note_commit(wordonly);
         g_free(wordonly);
     }
 }
