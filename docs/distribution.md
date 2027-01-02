@@ -12,7 +12,7 @@ mã nguồn.
 | Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
 | Debian/Ubuntu (APT) | `sudo apt install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/apt/> |
 | Fedora/RHEL/Rocky/Alma (DNF) | `sudo dnf install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/rpm/> |
-| Windows (Winget) | `winget install isthaison.GoTV` | ⏳ PR [#476263](https://github.com/microsoft/winget-pkgs/pull/476263) (0.9.34) chờ moderator duyệt |
+| Windows (Winget) | `winget install isthaison.GoTV` | ✅ Đã duyệt (PR [#516748](https://github.com/microsoft/winget-pkgs/pull/516748), 0.9.43) — chờ thêm `WINGET_TOKEN` để tự đẩy bản mới |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow; AUR đang tạm đóng đăng ký |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Tài khoản `isthaison` đã xác minh email; chờ đăng nhập tạo project COPR |
 | macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
@@ -31,10 +31,11 @@ tài khoản đã fork `microsoft/winget-pkgs`) trong **Settings → Secrets and
 Actions**. Không có token thì bước submit chỉ cảnh báo và bỏ qua, manifest vẫn được
 sinh ra trong workspace.
 
-Trạng thái hiện tại: PR **[#476263](https://github.com/microsoft/winget-pkgs/pull/476263)**
-đã được cập nhật lên **0.9.34** (hash đã đối chiếu, schema 1.28) và đang chờ moderator
-duyệt. Trước khi PR này merge, workflow sẽ **không** submit bản mới để tránh tạo PR
-trùng; sau khi merge, tag tiếp theo sẽ tự thêm version mới.
+Trạng thái hiện tại: **`isthaison.GoTV`** đã chính thức được merge vào `microsoft/winget-pkgs`
+qua PR **[#516748](https://github.com/microsoft/winget-pkgs/pull/516748)** (bản **0.9.43**,
+thay thế #476263). Hiện người dùng có thể cài trực tiếp bằng `winget install isthaison.GoTV`.
+Để CI tự động đẩy bản mới (như **1.0.4+**) mỗi khi tag release, chỉ cần thêm secret
+**`WINGET_TOKEN`** trong Settings → Secrets and variables → Actions.
 
 > Vì sao trước đây không lên Winget: workflow cũ gọi `wingetcreate update
 > isthaison.GoTV`, nhưng gói **chưa từng tồn tại** trong `winget-pkgs` nên `update`

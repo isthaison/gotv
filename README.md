@@ -83,8 +83,11 @@ Không cần biết lập trình — chọn đúng hệ điều hành và làm t
 (per-user, không bắt buộc quyền admin). Sau đó đăng xuất/đăng nhập lại →
 **Settings → Time & Language → Language → Add a keyboard → GoTV**, chuyển bằng `Win+Space`.
 
-> Tùy chọn Winget: `winget install isthaison.GoTV`. Gói có thể chưa được duyệt tại thời điểm
-> bạn cài — nếu lệnh báo không tìm thấy, hãy dùng bộ cài trực tiếp ở trên.
+Hoặc cài nhanh bằng Winget:
+
+```powershell
+winget install isthaison.GoTV
+```
 
 **macOS** — tải `gotv-<version>-macos.pkg` (hoặc `.dmg`) ở
 [Releases](https://github.com/isthaison/gotv/releases/latest), nhấp đúp để cài.
