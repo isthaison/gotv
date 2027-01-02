@@ -17,7 +17,7 @@ Ký hiệu: ✅ có · ⚠️ một phần · ❌ chưa có · ➖ hệ điều 
 |---|---|---|---|
 | Telex / VNI / dấu hiện đại-truyền thống | ✅ | ✅ | ✅ |
 | Hoàn tác phím tắt (`ww`→`w`, `dd`→`d`) | ✅ | ✅ | ✅ |
-| Macro/emoji mở rộng bằng phím Tab | ✅ | ✅ | ✅ |
+| Macro/emoji/mẫu động (`{{date}}`, `{{time}}`...) bằng phím Tab | ✅ | ✅ | ✅ |
 | Giữ phần gõ dở khi click chuột nơi khác | ✅ | ✅ (TSF composition) | ✅ (marked text) |
 | Tương thích Terminal (Ghostty, iTerm2, Kitty...) | ✅ | ✅ | ✅ (NSUnderlineStyleNone) |
 
@@ -27,6 +27,7 @@ Ký hiệu: ✅ có · ⚠️ một phần · ❌ chưa có · ➖ hệ điều 
 |---|---|---|---|
 | Bảng gợi ý inline / Candidate List | ✅ (IBus lookup table) | ✅ (ITfCandidateListUIElement) | ✅ (IMKCandidates native) |
 | Gợi ý sửa lỗi chính tả ngoại tuyến | ✅ | ✅ | ✅ |
+| Dự đoán từ tiếp theo (bigram/trigram + tự học `learned-ngrams.txt`) | ✅ | ✅ | ✅ |
 | Nhận gợi ý + học từ đã chọn | ✅ (phím số / Tab) | ✅ (phím số / Tab / click) | ✅ (phím 1..5 / Tab / click) |
 | Enter không áp gợi ý (chỉ commit từ) | ✅ | ✅ | ✅ |
 | Gợi ý emoji khi gõ tiền tố `:sm` | ✅ | ✅ | ✅ |
