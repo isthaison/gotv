@@ -12,6 +12,9 @@
 #ifndef SourceDir
   #define SourceDir "..\release-pkg"
 #endif
+#ifndef Arch
+  #define Arch "x64"
+#endif
 #define AppId "{{2dd52301-591f-470a-a8ca-06381a0169d8}}"
 
 [Setup]
@@ -27,9 +30,9 @@ VersionInfoProductName=GoTV - Vietnamese Input Method
 VersionInfoProductVersion={#AppVerNum}
 VersionInfoProductTextVersion={#AppVersion}
 #ifdef StoreSubmission
-VersionInfoOriginalFileName=gotv-{#AppVersion}-x64-store-setup.exe
+VersionInfoOriginalFileName=gotv-{#AppVersion}-{#Arch}-store-setup.exe
 #else
-VersionInfoOriginalFileName=gotv-{#AppVersion}-x64-setup.exe
+VersionInfoOriginalFileName=gotv-{#AppVersion}-{#Arch}-setup.exe
 #endif
 AppVerName=GoTV {#AppVersion}
 AppPublisher=Thai Son (isthaison)
@@ -43,9 +46,9 @@ UsePreviousAppDir=yes
 PrivilegesRequired=lowest
 OutputDir=..
 #ifdef StoreSubmission
-OutputBaseFilename=gotv-{#AppVersion}-x64-store-setup
+OutputBaseFilename=gotv-{#AppVersion}-{#Arch}-store-setup
 #else
-OutputBaseFilename=gotv-{#AppVersion}-x64-setup
+OutputBaseFilename=gotv-{#AppVersion}-{#Arch}-setup
 #endif
 #if defined(StoreSigning) || defined(SignInstaller)
 SignTool=store
@@ -53,8 +56,13 @@ SignedUninstaller=yes
 #endif
 Compression=lzma2/max
 SolidCompression=yes
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 ; The running tray takes over gracefully through the takeover event (see
 ; windows/main.c), and updates only ADD a new ver\<V>\ payload dir, so setup
 ; never asks the user to close anything and never replaces running files.
@@ -124,9 +132,11 @@ Filename: "{cmd}"; Parameters: "/c if not exist ""{localappdata}\gotv"" mkdir ""
 ; fails and no keyboard appears in language settings.
 ; Skipped on updates (Check): the stub path never changes once registered.
 Filename: "{cmd}"; Parameters: "/c set ""PATH={app};%PATH%"" && regsvr32.exe /s ""{app}\gtv_tsf.dll"""; Flags: runhidden; Check: NeedsStubRegistration
+#if Arch != "arm64"
 ; 32-bit stub: SysWOW64's regsvr32 writes the Wow6432Node COM view. Since the
 ; installer runs in 64-bit mode, this must be named explicitly.
 Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s ""{app}\gtv_tsf32.dll"""; Flags: runhidden; Check: NeedsStubRegistration32
+#endif
 ; One-time MACHINE registration of the TSF profiles/categories (HKLM):
 ; per-user Register/AddLanguageProfile always fail, leaving the keyboard
 ; invisible to Windows. Verb "runas" prompts for admin once.
@@ -143,7 +153,9 @@ Filename: "{app}\ver\{#AppVersion}\gotv.exe"; Parameters: "--takeover"; Descript
 ; Ask the running tray to exit gracefully first (takeover event).
 Filename: "{app}\ver\{#AppVersion}\gotv.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated skipifdoesntexist
 Filename: "{cmd}"; Parameters: "/c set ""PATH={app};%PATH%"" && regsvr32.exe /s /u ""{app}\gtv_tsf.dll"""; Flags: runhidden
+#if Arch != "arm64"
 Filename: "{syswow64}\regsvr32.exe"; Parameters: "/s /u ""{app}\gtv_tsf32.dll"""; Flags: runhidden
+#endif
 ; The tray menu manages this same value independently of the installer's
 ; [Tasks]/[Registry] entry, so delete it explicitly (stale autostart would
 ; point at the removed {app} after uninstall).
