@@ -42,6 +42,14 @@ static GHashTable *load_user_fixes(void){
     return map;
 }
 
+static gboolean is_code_or_url_token(const gchar *prefix){
+    if(!prefix || !*prefix) return FALSE;
+    if(prefix[0] == ':' || prefix[0] == ';') return FALSE;
+    if(strstr(prefix, "://") || g_str_has_prefix(prefix, "www.") || g_str_has_prefix(prefix, "0x"))
+        return TRUE;
+    return strpbrk(prefix, "@/\\_=<>{}[]|") != NULL;
+}
+
 static GPtrArray *suggest_for_app(const GtvConfig *config,const gchar *app_id,const gchar *context,const gchar *prefix,gboolean bad){
     GPtrArray *out=g_ptr_array_new_with_free_func(g_free);
     if(!config || !config->suggest_enabled)return out;
@@ -51,6 +59,7 @@ static GPtrArray *suggest_for_app(const GtvConfig *config,const gchar *app_id,co
             gtv_ngram_predict(context,NULL,out,GTV_SUGGEST_MAX);
         return out;
     }
+    if(is_code_or_url_token(prefix)) return out;
     gchar eff_dicts[128];
     gtv_config_resolve_dicts(config, app_id, NULL, eff_dicts, sizeof(eff_dicts));
     if(eff_dicts[0])gtv_dict_set_langs(eff_dicts);
