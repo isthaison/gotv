@@ -1,8 +1,28 @@
+# Target Windows architecture: x64 (MINGW64) or arm64 (CLANGARM64).
+WIN_ARCH ?= $(if $(filter CLANGARM64,$(MSYSTEM)),arm64,x64)
+ifeq ($(WIN_ARCH),arm64)
+MSYS_PREFIX ?= /clangarm64
+ifeq ($(origin CC),default)
+CC := clang
+endif
+ifeq ($(origin CXX),default)
+CXX := clang++
+endif
+ifeq ($(origin AR),default)
+AR := llvm-ar
+endif
+WINDRES ?= windres
+PKG_CONFIG ?= pkg-config
+OBJDUMP ?= llvm-objdump
+else
+MSYS_PREFIX ?= /mingw64
 CC ?= gcc
 CXX ?= g++
 AR ?= ar
 WINDRES ?= windres
 PKG_CONFIG ?= pkg-config
+OBJDUMP ?= objdump
+endif
 
 # Object/target tree. Overridable so the same makefile can build the 32-bit
 # TSF payload (needed by 32-bit hosts such as Zalo) into a separate tree:
@@ -41,7 +61,11 @@ LDFLAGS ?= $(GLIB_LIBS) -lm -mwindows -luser32 -lgdi32 -lshell32 -ladvapi32 -lol
 TSF_CXXFLAGS ?= -O2 -g -std=c++14 -Wall -Wextra -Wno-unused-parameter -Iengine -Iwindows/tsf $(GLIB_CFLAGS)
 # Stable stub (registered once, almost never replaced): pure Win32, not even a
 # runtime DLL, so it always loads - see the note on the injected engine below.
+ifeq ($(WIN_ARCH),arm64)
+STUB_LDFLAGS ?= -shared windows/tsf/gtv_tsf.def -lole32 -loleaut32 -luuid -ladvapi32 -luser32 -mwindows
+else
 STUB_LDFLAGS ?= -shared windows/tsf/gtv_tsf.def -lole32 -loleaut32 -luuid -ladvapi32 -luser32 -mwindows -static-libgcc -static-libstdc++
+endif
 # Only stub_loader.cpp consumes this; tsf_register.cpp is shared unchanged.
 STUB_CXXFLAGS ?= $(TSF_CXXFLAGS) -DGTV_ENGINE_DLL_FILE=$(ENGINE_DLL_NAME)
 
@@ -73,6 +97,18 @@ STATIC_CXXFLAGS ?= $(TSF_CXXFLAGS) $(GLIB_STATIC_DEFS)
 # -nodefaultlibs: gcc's spec would append -lpthread dynamically, which drags
 # libwinpthread-1.dll back in as an import. Everything is spelled out instead;
 # one --start-group keeps the mutual references between the archives resolvable.
+ifeq ($(WIN_ARCH),arm64)
+STATIC_SYS_LIBS = -lmingw32 -lmoldname -lmingwex -lucrt -lkernel32 \
+                  -lole32 -loleaut32 -luuid -ladvapi32 -luser32 -lgdi32 \
+                  -lpsapi -lshlwapi -lshell32 -lws2_32 -liphlpapi -ldnsapi
+GLIB_STATIC_LIBS = -Wl,--start-group \
+                   -Wl,-Bstatic -lgio-2.0 -lgobject-2.0 -lgmodule-2.0 -lglib-2.0 \
+                   -lintl -lffi -liconv -lpcre2-8 -lz -Wl,-Bdynamic \
+                   $(STATIC_SYS_LIBS) \
+                   -Wl,-Bstatic -lc++ -lunwind -lpthread -Wl,-Bdynamic \
+                   "$(shell $(CXX) --print-libgcc-file-name)" \
+                   -Wl,--end-group
+else
 STATIC_SYS_LIBS = -lmingw32 -lmoldname -lmingwex -lmsvcrt -lkernel32 \
                   -lole32 -loleaut32 -luuid -ladvapi32 -luser32 -lgdi32 \
                   -lpsapi -lshlwapi -lshell32 -lws2_32 -liphlpapi -ldnsapi
@@ -82,15 +118,24 @@ GLIB_STATIC_LIBS = -Wl,--start-group \
                    $(STATIC_SYS_LIBS) \
                    -Wl,-Bstatic -lstdc++ -lgcc -lgcc_eh -lpthread -Wl,-Bdynamic \
                    -Wl,--end-group
+endif
 # MSYS2's static libglib vasnprintf.o calls wcrtomb through an import
 # pointer (call *__imp_wcrtomb(%rip)); mingw-w64 has no __imp_wcrtomb data
 # symbol. --defsym aliased it to the function ENTRY, so the indirect call
 # executed code bytes as a pointer (0xc0000005 at the call site, crash-loop
 # explorer.exe). A real data slot holding &wcrtomb is the correct fix.
+ifeq ($(WIN_ARCH),arm64)
+GLIB_STATIC_FIXUPS =
+else
 GLIB_STATIC_FIXUPS = $(BUILD_ROOT)/win-static/windows/tsf/wcrtomb_slot.o
+endif
 
 # Versioned engine DLL (real text service, lives in ver\<V>\).
+ifeq ($(WIN_ARCH),arm64)
+TSF_ENGINE_LDFLAGS ?= -shared -nodefaultlibs windows/tsf/gtv_engine.def $(STATIC_ENGINE_OBJS) $(GLIB_STATIC_LIBS) $(GLIB_STATIC_FIXUPS) -Wl,--allow-multiple-definition -mwindows
+else
 TSF_ENGINE_LDFLAGS ?= -shared -nodefaultlibs windows/tsf/gtv_engine.def $(STATIC_ENGINE_OBJS) $(GLIB_STATIC_LIBS) $(GLIB_STATIC_FIXUPS) -Wl,--allow-multiple-definition -Wl,--exclude-libs,ALL -mwindows
+endif
 
 RC_SRC = windows/resource.rc
 
@@ -231,7 +276,7 @@ test: $(CORE_LIB) $(TEST_ENGINE) $(TEST_SUPPORT) $(TEST_VERDIR) check-tsf-isolat
 # unrecoverable load failure. Keep both DLLs on system DLLs only.
 TSF_SYSTEM_DLLS = advapi32 bcrypt combase crypt32 dbghelp dnsapi gdi32 gdi32full \
                   iphlpapi kernel32 msvcrt netapi32 normaliz ntdll ole32 oleaut32 \
-                  powrprof psapi rpcrt4 sechost setupapi shell32 shlwapi user32 \
+                  powrprof psapi rpcrt4 sechost setupapi shell32 shlwapi ucrtbase user32 \
                   userenv version winhttp winmm wintrust ws2_32
 check-tsf-isolated: $(TSF_CHECK_DLLS)
 	@fail=0; \
@@ -239,13 +284,14 @@ check-tsf-isolated: $(TSF_CHECK_DLLS)
 	  while IFS= read -r dep; do \
 	    low=$$(printf '%s' "$$dep" | tr 'A-Z' 'a-z'); \
 	    ok=0; \
+	    case "$$low" in api-ms-win-crt-*.dll) ok=1 ;; esac; \
 	    for sys in $(TSF_SYSTEM_DLLS); do \
 	      [ "$$low" = "$$sys.dll" ] && ok=1 && break; \
 	    done; \
 	    if [ "$$ok" = 0 ]; then \
 	      echo "  FAIL $$dll imports $$dep (must be a system DLL)"; fail=1; \
 	    fi; \
-	  done < <(objdump -p "$$dll" | awk '/DLL Name:/ {print $$3}'); \
+	  done < <($(OBJDUMP) -p "$$dll" | awk '/DLL Name:/ {print $$3}'); \
 	done; \
 	if [ "$$fail" = 0 ]; then echo "  ok: TSF DLLs import system DLLs only"; else exit 1; fi
 
@@ -302,6 +348,34 @@ staging: $(TARGET) $(TSF_TARGET) $(TSF_ENGINE_TARGET) check-tsf-isolated check-t
 setup: staging
 	MSYS2_ARG_CONV_EXCL="*" iscc.exe /Q "/DAppVersion=$(VERSION)" "/DAppVerNum=$(VERSION_NUM)" "/DSourceDir=..\$(STAGE)" windows/installer.iss
 
+# Native Windows ARM64 staging (no WOW64 32-bit x86 twin; runtime DLLs come
+# from /clangarm64/bin).
+staging-arm64: $(TARGET) $(TSF_TARGET) $(TSF_ENGINE_TARGET) check-tsf-isolated
+	mkdir -p $(STAGE) $(VERDIR)/data
+	for d in $(STAGE)/ver/*/; do \
+	  [ "$$d" = "$(VERDIR)/" ] || rm -rf "$$d"; \
+	done
+	rm -rf $(STAGE)/data $(STAGE)/gspawn-win64-helper*.exe $(STAGE)/lib*.dll $(STAGE)/zlib1.dll $(STAGE)/gotv.exe $(STAGE)/gtv_tsf32.dll
+	cp $(TSF_TARGET) $(STAGE)/gtv_tsf.dll
+	cp $(TARGET) $(TSF_ENGINE_TARGET) $(VERDIR)/
+	changed=1; \
+	while [ "$$changed" = 1 ]; do \
+	  changed=0; \
+	  for binary in $(VERDIR)/*.exe $(VERDIR)/*.dll; do \
+	    [ -f "$$binary" ] || continue; \
+	    while IFS= read -r dll; do \
+	      if [ -f "$(MSYS_PREFIX)/bin/$$dll" ] && [ ! -f "$(VERDIR)/$$dll" ]; then \
+	        cp "$(MSYS_PREFIX)/bin/$$dll" $(VERDIR)/; \
+	        changed=1; \
+	      fi; \
+	    done < <($(OBJDUMP) -p "$$binary" | awk '/DLL Name:/ {print $$3}'); \
+	  done; \
+	done
+	cp -f $(MSYS_PREFIX)/bin/gspawn-win64-helper*.exe $(VERDIR)/ 2>/dev/null || true
+	printf '%s' "$(VERSION)" > $(STAGE)/current.txt
+	cp README.md LICENSE $(STAGE)/
+	cp data/macros.txt data/emojis.txt data/config data/dict-*.txt data/learned-corrections.txt data/learned-words.txt $(VERDIR)/data/
+
 # The Store build disables the GitHub app updater and uses a separate staging
 # tree so it cannot overwrite the normal installer payload.
 store-staging:
@@ -349,4 +423,4 @@ clean:
 -include $(WIN_OBJS:.o=.d) $(STATIC_ENGINE_OBJS:.o=.d) \
          $(STATIC_TSF_ENGINE_OBJS:.o=.d)
 
-.PHONY: all clean test check-tsf-isolated check-tsf-isolated32 tsf32 tsf32-build store-staging store-setup sign-payload sign-store-payload signed-setup signed-store-setup
+.PHONY: all clean test check-tsf-isolated check-tsf-isolated32 tsf32 tsf32-build staging staging-arm64 store-staging store-setup sign-payload sign-store-payload signed-setup signed-store-setup

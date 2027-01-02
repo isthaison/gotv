@@ -403,3 +403,130 @@ jobs:
             echo "::error::ClamAV scan failed or detected a threat (exit $RC)!"
             exit "$RC"
           fi
+
+  # ── Native Windows ARM64 Build (Snapdragon X / ARM64 PCs) ────────
+  build-windows-arm64:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || !startsWith(github.event.head_commit.message, 'release:')
+    runs-on: windows-11-arm
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 (CLANGARM64)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANGARM64
+          update: false
+          cache: true
+          install: >-
+            git
+            make
+            zip
+            mingw-w64-clang-aarch64-toolchain
+            mingw-w64-clang-aarch64-glib2
+            mingw-w64-clang-aarch64-pkg-config
+            mingw-w64-clang-aarch64-zlib
+            mingw-w64-clang-aarch64-pcre2
+            mingw-w64-clang-aarch64-libffi
+            mingw-w64-clang-aarch64-libiconv
+            mingw-w64-clang-aarch64-gettext-runtime
+
+      - name: Run Test Suite (ARM64)
+        shell: msys2 {0}
+        run: |
+          make -j$(nproc) -f Makefile.win WIN_ARCH=arm64 test
+
+      - name: Compute version
+        shell: msys2 {0}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          else
+            VER="$(sed -n 's/^#define GTV_VERSION "\(.*\)"/\1/p' windows/version.h)"
+            [ -n "$VER" ] || VER="1.0.4"
+          fi
+          VERNUM="$(echo "$VER" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/').0"
+          case "$VERNUM" in
+            [0-9]*.[0-9]*.[0-9]*.[0-9]*) ;;
+            *) VERNUM="0.0.0.0" ;;
+          esac
+          echo "APP_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "APP_VERNUM=$VERNUM" >> "$GITHUB_ENV"
+          echo "version: $VER ($VERNUM)"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
+            $tmp = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+            Invoke-WebRequest -Uri "https://files.jrsoftware.org/is/6/innosetup-6.4.3.exe" -OutFile $tmp
+            Start-Process -FilePath $tmp -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Wait
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup ISCC.exe not found after install." }
+          Write-Host "Found ISCC at: $iscc"
+
+      - name: Stage ARM64 installer tree
+        shell: msys2 {0}
+        run: |
+          make -j$(nproc) -f Makefile.win WIN_ARCH=arm64 staging-arm64
+
+      - name: Build ARM64 installer
+        shell: msys2 {0}
+        env:
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Q "/DArch=arm64" "/DAppVersion=$APP_VERSION" "/DAppVerNum=$APP_VERNUM" "/DSourceDir=..\\release-pkg" windows/installer.iss
+          ls -la gotv-*-arm64-setup.exe
+
+      - name: PE Metadata Check (ARM64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = $env:APP_VERSION
+          $setup = Get-Item "gotv-$ver-arm64-setup.exe"
+          $sha = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash
+          $targets = @(
+            $setup.FullName,
+            (Join-Path $PWD "release-pkg\gtv_tsf.dll"),
+            (Join-Path $PWD "release-pkg\ver\$ver\gotv.exe"),
+            (Join-Path $PWD "release-pkg\ver\$ver\gtv_engine.dll")
+          )
+          foreach ($f in $targets) {
+            if (!(Test-Path -LiteralPath $f)) { throw "Missing expected ARM64 binary: $f" }
+            $vi = (Get-Item -LiteralPath $f).VersionInfo
+            $name = Split-Path $f -Leaf
+            if ([string]::IsNullOrWhiteSpace($vi.CompanyName) -or
+                [string]::IsNullOrWhiteSpace($vi.ProductName) -or
+                [string]::IsNullOrWhiteSpace($vi.FileVersion) -or
+                [string]::IsNullOrWhiteSpace($vi.LegalCopyright)) {
+              throw "Incomplete PE VERSIONINFO on $name"
+            }
+            Write-Host "ARM64 PE OK: $name | Company=$($vi.CompanyName) | Product=$($vi.ProductName) | Ver=$($vi.FileVersion)"
+          }
+          @"
+          ### Windows ARM64 Installer Summary (v$ver)
+          - **File:** ``$($setup.Name)`` ($($setup.Length) bytes)
+          - **SHA-256:** ``$sha``
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload ARM64 installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: gotv-windows-arm64-setup
+          path: gotv-*-arm64-setup.exe
+          if-no-files-found: error
+
+      - name: Release ARM64 Asset (on Tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: gotv-*-arm64-setup.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
