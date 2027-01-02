@@ -200,6 +200,7 @@ STDMETHODIMP CGtvTextService::Deactivate(void)
     }
 
     gtv_suggest_hide();
+    gtv_suggest_clear_context();
     UnadviseTextLayoutSink();
     UninitKeyEventSink();
     UninitThreadMgrEventSink();
@@ -229,6 +230,7 @@ STDMETHODIMP CGtvTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumentM
         pComp->Release();
     }
     gtv_suggest_hide();
+    gtv_suggest_clear_context();
     ReloadConfig();
     if (m_pEngine) {
         gtv_engine_reset(m_pEngine);
