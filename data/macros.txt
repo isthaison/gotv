@@ -27,11 +27,11 @@ cty=Công ty TNHH
 sdt=Số điện thoại
 diachi=Địa chỉ
 
-# Email & chat templates
-chao=Xin chào bạn,
-ck=Trân trọng kính chào,
-hl=Hẹn gặp lại bạn!
-vlg=Vui lòng kiểm tra giúp mình nhé.
+# Email & chat templates (prefixed with ';' so normal words aren't expanded)
+;chao=Xin chào bạn,
+;ck=Trân trọng kính chào,
+;hl=Hẹn gặp lại bạn!
+;vlg=Vui lòng kiểm tra giúp mình nhé.
 
 # Dynamic date/time templates: {{date}}, {{date_iso}}, {{time}}, {{datetime}}, {{year}}, {{month}}, {{day}}
 ;date={{date}}

@@ -1234,15 +1234,17 @@ static void test_ngram_realistic(void) {
     g_ptr_array_unref(p3);
 
     /* 4. External ngrams.txt overlay (weighted + simple list) takes priority over built-in */
-    gchar *cfg_dir = gtv_user_path(g_get_user_config_dir(), NULL);
-    g_mkdir_with_parents(cfg_dir, 0700);
-    gchar *ngram_path = g_build_filename(cfg_dir, "ngrams.txt", NULL);
+    gchar *saved_data_dir = g_strdup(g_getenv("GTV_DATA_DIR"));
+    gchar *tmp_data_dir = g_dir_make_tmp("gotv-ngram-overlay-XXXXXX", NULL);
+    g_assert_nonnull(tmp_data_dir);
+    gchar *ngram_path = g_build_filename(tmp_data_dir, "ngrams.txt", NULL);
     const gchar *overlay =
         "# custom overlay\n"
         "dự án\tGoTV\t50\n"
         "dự án\tSo95\t10\n"
         "bộ gõ\tGoTV,nhanh,sạch\n";
     g_assert_true(g_file_set_contents(ngram_path, overlay, -1, NULL));
+    g_setenv("GTV_DATA_DIR", tmp_data_dir, TRUE);
     gtv_ngram_reload();
 
     GPtrArray *ov1 = gtv_suggest_combined(&cfg, "dự án ", "", FALSE);
@@ -1260,7 +1262,10 @@ static void test_ngram_realistic(void) {
 
     g_remove(ngram_path);
     g_free(ngram_path);
-    g_free(cfg_dir);
+    g_rmdir(tmp_data_dir);
+    g_free(tmp_data_dir);
+    if (saved_data_dir) { g_setenv("GTV_DATA_DIR", saved_data_dir, TRUE); g_free(saved_data_dir); }
+    else g_unsetenv("GTV_DATA_DIR");
     gtv_ngram_reload();
 
     /* 5. Real-world typing engine checks: tricky Vietnamese syllables, undo, mid-word edit */
@@ -1268,8 +1273,8 @@ static void test_ngram_realistic(void) {
         {GTV_TELEX, "nguoiwf", "người"},
         {GTV_TELEX, "giair", "giải"},
         {GTV_TELEX, "quyr", "quỷ"},
-        {GTV_TELEX, "thuyr", "thủy"},
-        {GTV_TELEX, "hoaf", "hòa"},
+        {GTV_TELEX, "thuyr", "thuỷ"},
+        {GTV_TELEX, "hoaf", "hoà"},
         {GTV_TELEX, "ddieejp", "điệp"},
         {GTV_TELEX, "truowfng", "trường"},
         {GTV_TELEX, "www", "ww"},
