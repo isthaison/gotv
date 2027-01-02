@@ -60,7 +60,7 @@ jobs:
             -o "$APP/MacOS/GoTV"
           cp macos/Info.plist "$APP/Info.plist"
           printf 'APPL????' > "$APP/PkgInfo"
-          cp data/macros.txt data/emojis.txt data/gifs.txt data/config data/dict-*.txt \
+          cp data/macros.txt data/emojis.txt data/ngrams.txt data/gifs.txt data/config data/dict-*.txt \
             data/learned-corrections.txt \
             data/learned-words.txt "$APP/Resources/data/"
           mkdir -p "$APP/Resources/data/gifs"

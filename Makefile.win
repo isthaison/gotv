@@ -341,7 +341,7 @@ staging: $(TARGET) $(TSF_TARGET) $(TSF_ENGINE_TARGET) check-tsf-isolated check-t
 	cp README.md LICENSE $(STAGE)/
 	# GIF pack is NOT bundled on Windows: downloaded on demand from GitHub
 	# (windows/gif_download.c) so the installer payload stays code-only.
-	cp data/macros.txt data/emojis.txt data/config data/dict-*.txt data/learned-corrections.txt data/learned-words.txt $(VERDIR)/data/
+	cp data/macros.txt data/emojis.txt data/ngrams.txt data/config data/dict-*.txt data/learned-corrections.txt data/learned-words.txt $(VERDIR)/data/
 
 # Versioned installer (Windows-only: needs Inno Setup's iscc.exe).
 # SourceDir is relative to windows/installer.iss (script dir), not to make.
@@ -374,7 +374,7 @@ staging-arm64: $(TARGET) $(TSF_TARGET) $(TSF_ENGINE_TARGET) check-tsf-isolated
 	cp -f $(MSYS_PREFIX)/bin/gspawn-win64-helper*.exe $(VERDIR)/ 2>/dev/null || true
 	printf '%s' "$(VERSION)" > $(STAGE)/current.txt
 	cp README.md LICENSE $(STAGE)/
-	cp data/macros.txt data/emojis.txt data/config data/dict-*.txt data/learned-corrections.txt data/learned-words.txt $(VERDIR)/data/
+	cp data/macros.txt data/emojis.txt data/ngrams.txt data/config data/dict-*.txt data/learned-corrections.txt data/learned-words.txt $(VERDIR)/data/
 
 # The Store build disables the GitHub app updater and uses a separate staging
 # tree so it cannot overwrite the normal installer payload.

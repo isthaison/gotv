@@ -22,7 +22,7 @@ GTV_MACOS_BUNDLE_ID := $(or $(call _get_conf,MACOS_BUNDLE_ID),$(GTV_APP_ID))
 
 ENGINE_SRCS = engine/charset.c engine/compose.c engine/config.c \
               engine/dict.c engine/engine.c engine/i18n.c engine/learn.c engine/macro.c \
-              engine/phonology.c engine/promotion.c engine/spell.c \
+              engine/ngram.c engine/phonology.c engine/promotion.c engine/spell.c \
               engine/suggest.c engine/telex.c engine/text.c engine/update.c engine/verdir.c engine/vni.c
 
 # Windows tray app (C) + TSF text service (C++). Keep beside ENGINE_SRCS

@@ -4,14 +4,39 @@
 vn=Việt Nam
 hn=Hà Nội
 hcm=Hồ Chí Minh
+dn=Đà Nẵng
 dc=được
 ko=không
+k0=không
 ntn=như thế nào
 cx=cũng
 cb=chuẩn bị
+bt=bình thường
+mn=mọi người
+ae=anh em
+ace=anh chị em
+ok=ổn áp
+tks=Cảm ơn bạn rất nhiều!
+sr=Xin lỗi bạn, mình phản hồi chậm.
+tt=trân trọng
+kt=kiểm tra
+bc=báo cáo
+tl=tài liệu
+da=dự án
+cty=Công ty TNHH
+sdt=Số điện thoại
+diachi=Địa chỉ
+
+# Email & chat templates (prefixed with ';' so normal words aren't expanded)
+;chao=Xin chào bạn,
+;ck=Trân trọng kính chào,
+;hl=Hẹn gặp lại bạn!
+;vlg=Vui lòng kiểm tra giúp mình nhé.
 
 # Dynamic date/time templates: {{date}}, {{date_iso}}, {{time}}, {{datetime}}, {{year}}, {{month}}, {{day}}
 ;date={{date}}
 ;iso={{date_iso}}
 ;time={{time}}
 ;now={{datetime}}
+;year={{year}}
+;sign=Trân trọng,\nNgày {{date}}

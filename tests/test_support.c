@@ -1158,6 +1158,144 @@ static void test_dynamic_macros(void) {
     g_free(dt);
 }
 
+static void test_ngram(void) {
+    GtvConfig cfg = {.mode = GTV_TELEX, .modern = TRUE, .suggest_enabled = TRUE};
+    /* Trigram next-word prediction with empty prefix */
+    GPtrArray *tri = gtv_suggest_combined(&cfg, "cảm ơn ", "", FALSE);
+    g_assert_nonnull(tri);
+    g_assert_cmpuint(tri->len, >=, 2);
+    g_assert_cmpstr(g_ptr_array_index(tri, 0), ==, "bạn");
+    g_assert_cmpstr(g_ptr_array_index(tri, 1), ==, "nhiều");
+    g_ptr_array_unref(tri);
+
+    /* Bigram prediction with accent-folded prefix filtering */
+    GPtrArray *bi = gtv_suggest_combined(&cfg, "không ", "d", FALSE);
+    g_assert_nonnull(bi);
+    g_assert_cmpuint(bi->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(bi, 0), ==, "được");
+    g_ptr_array_unref(bi);
+
+    /* Context boost ranks "nay" first after "hôm " */
+    GPtrArray *ctx = gtv_suggest_combined(&cfg, "hôm ", "n", FALSE);
+    g_assert_nonnull(ctx);
+    g_assert_cmpuint(ctx->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(ctx, 0), ==, "nay");
+    g_ptr_array_unref(ctx);
+}
+
+static void test_ngram_learn(void) {
+    GtvConfig cfg = {.mode = GTV_TELEX, .modern = TRUE, .suggest_enabled = TRUE};
+    /* Teach personal bigram frequency: "kế hoạch" ×3 > "kế toán" ×1 */
+    gtv_ngram_learn("lập kế ", "toán");
+    gtv_ngram_learn("lập kế ", "hoạch");
+    gtv_ngram_learn("lập kế ", "hoạch");
+    gtv_ngram_learn("lập kế ", "hoạch");
+
+    /* Reload from disk to verify persistence */
+    gtv_ngram_reload();
+
+    GPtrArray *res = gtv_suggest_combined(&cfg, "lập kế ", "", FALSE);
+    g_assert_nonnull(res);
+    g_assert_cmpuint(res->len, >=, 2);
+    g_assert_cmpstr(g_ptr_array_index(res, 0), ==, "hoạch");
+    g_assert_cmpstr(g_ptr_array_index(res, 1), ==, "toán");
+    g_ptr_array_unref(res);
+
+    /* Accent-folded prefix match on learned entry */
+    GPtrArray *folded = gtv_suggest_combined(&cfg, "lập kế ", "h", FALSE);
+    g_assert_nonnull(folded);
+    g_assert_cmpuint(folded->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(folded, 0), ==, "hoạch");
+    g_ptr_array_unref(folded);
+}
+
+static void test_ngram_realistic(void) {
+    GtvConfig cfg = {.mode = GTV_TELEX, .modern = TRUE, .spellcheck = TRUE, .suggest_enabled = TRUE};
+
+    /* 1. Punctuation & mixed case in context still match cleanly */
+    GPtrArray *p1 = gtv_suggest_combined(&cfg, "Xin chào, ", "", FALSE);
+    g_assert_nonnull(p1);
+    g_assert_cmpuint(p1->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(p1, 0), ==, "bạn");
+    g_ptr_array_unref(p1);
+
+    /* 2. Tech/dev context: "pull request " -> "mới" / "này" */
+    GPtrArray *p2 = gtv_suggest_combined(&cfg, "Vui lòng xem pull request ", "n", FALSE);
+    g_assert_nonnull(p2);
+    g_assert_cmpuint(p2->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(p2, 0), ==, "này");
+    g_ptr_array_unref(p2);
+
+    /* 3. Office/chat context: "Trân trọng " -> "kính chào" (from data/ngrams.txt) */
+    GPtrArray *p3 = gtv_suggest_combined(&cfg, "Cảm ơn bạn. Trân trọng ", "k", FALSE);
+    g_assert_nonnull(p3);
+    g_assert_cmpuint(p3->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(p3, 0), ==, "kính chào");
+    g_ptr_array_unref(p3);
+
+    /* 4. External ngrams.txt overlay (weighted + simple list) takes priority over built-in */
+    gchar *saved_data_dir = g_strdup(g_getenv("GTV_DATA_DIR"));
+    gchar *tmp_data_dir = g_dir_make_tmp("gotv-ngram-overlay-XXXXXX", NULL);
+    g_assert_nonnull(tmp_data_dir);
+    gchar *ngram_path = g_build_filename(tmp_data_dir, "ngrams.txt", NULL);
+    const gchar *overlay =
+        "# custom overlay\n"
+        "dự án\tGoTV\t50\n"
+        "dự án\tSo95\t10\n"
+        "bộ gõ\tGoTV,nhanh,sạch\n";
+    g_assert_true(g_file_set_contents(ngram_path, overlay, -1, NULL));
+    g_setenv("GTV_DATA_DIR", tmp_data_dir, TRUE);
+    gtv_ngram_reload();
+
+    GPtrArray *ov1 = gtv_suggest_combined(&cfg, "dự án ", "", FALSE);
+    g_assert_nonnull(ov1);
+    g_assert_cmpuint(ov1->len, >=, 2);
+    g_assert_cmpstr(g_ptr_array_index(ov1, 0), ==, "GoTV");
+    g_assert_cmpstr(g_ptr_array_index(ov1, 1), ==, "So95");
+    g_ptr_array_unref(ov1);
+
+    GPtrArray *ov2 = gtv_suggest_combined(&cfg, "bộ gõ ", "", FALSE);
+    g_assert_nonnull(ov2);
+    g_assert_cmpuint(ov2->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(ov2, 0), ==, "GoTV");
+    g_ptr_array_unref(ov2);
+
+    g_remove(ngram_path);
+    g_free(ngram_path);
+    g_rmdir(tmp_data_dir);
+    g_free(tmp_data_dir);
+    if (saved_data_dir) { g_setenv("GTV_DATA_DIR", saved_data_dir, TRUE); g_free(saved_data_dir); }
+    else g_unsetenv("GTV_DATA_DIR");
+    gtv_ngram_reload();
+
+    /* 5. Real-world typing engine checks: tricky Vietnamese syllables, undo, mid-word edit */
+    const struct { GtvMode mode; const gchar *in; const gchar *out; } cases[] = {
+        {GTV_TELEX, "nguoiwf", "người"},
+        {GTV_TELEX, "giair", "giải"},
+        {GTV_TELEX, "quyr", "quỷ"},
+        {GTV_TELEX, "thuyr", "thuỷ"},
+        {GTV_TELEX, "hoaf", "hoà"},
+        {GTV_TELEX, "ddieejp", "điệp"},
+        {GTV_TELEX, "truowfng", "trường"},
+        {GTV_TELEX, "www", "ww"},
+        {GTV_TELEX, "ddd", "dd"},
+        {GTV_VNI,   "nguo7i2", "người"},
+        {GTV_VNI,   "vie6t5", "việt"},
+        {GTV_VNI,   "d9e5p", "đẹp"},
+        {GTV_TELEX, NULL, NULL}
+    };
+    for (int i = 0; cases[i].in; i++) {
+        gchar *res = gtv_transform(cases[i].in, cases[i].mode, TRUE);
+        g_assert_cmpstr(res, ==, cases[i].out);
+        g_free(res);
+    }
+
+    /* 6. Invalid UTF-8 & huge input never crash predictor */
+    GPtrArray *safe = gtv_suggest_combined(&cfg, "\xff\xfe", "a", FALSE);
+    g_assert_nonnull(safe);
+    g_ptr_array_unref(safe);
+}
+
 int main(int argc,char **argv) {
     /* Isolate user dirs: suggestions must come from shipped seeds only,
      * never from the developer's real ~/.config files. */
@@ -1173,6 +1311,9 @@ int main(int argc,char **argv) {
     g_test_add_func("/support/dict",test_dict);
     g_test_add_func("/support/app-dicts",test_app_dicts);
     g_test_add_func("/support/suggest-combined",test_suggest_combined);
+    g_test_add_func("/support/ngram",test_ngram);
+    g_test_add_func("/support/ngram-learn",test_ngram_learn);
+    g_test_add_func("/support/ngram-realistic",test_ngram_realistic);
     g_test_add_func("/support/spelling",test_spelling);
     g_test_add_func("/support/macro-and-emoji",test_macro_and_emoji);
     g_test_add_func("/support/dynamic-macros",test_dynamic_macros);
