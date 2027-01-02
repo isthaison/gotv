@@ -2,9 +2,15 @@
 WIN_ARCH ?= $(if $(filter CLANGARM64,$(MSYSTEM)),arm64,x64)
 ifeq ($(WIN_ARCH),arm64)
 MSYS_PREFIX ?= /clangarm64
-CC ?= clang
-CXX ?= clang++
-AR ?= llvm-ar
+ifeq ($(origin CC),default)
+CC := clang
+endif
+ifeq ($(origin CXX),default)
+CXX := clang++
+endif
+ifeq ($(origin AR),default)
+AR := llvm-ar
+endif
 WINDRES ?= windres
 PKG_CONFIG ?= pkg-config
 OBJDUMP ?= llvm-objdump
