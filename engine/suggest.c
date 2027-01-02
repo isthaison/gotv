@@ -44,10 +44,13 @@ static GHashTable *load_user_fixes(void){
 
 static GPtrArray *suggest_for_app(const GtvConfig *config,const gchar *app_id,const gchar *context,const gchar *prefix,gboolean bad){
     GPtrArray *out=g_ptr_array_new_with_free_func(g_free);
-    (void)context;
     if(!config || !config->suggest_enabled)return out;
     if(prefix && !g_utf8_validate(prefix,-1,NULL))return out;
-    if(!prefix || !*prefix)return out;
+    if(!prefix || !*prefix){
+        if(context && *context)
+            gtv_ngram_predict(context,NULL,out,GTV_SUGGEST_MAX);
+        return out;
+    }
     gchar eff_dicts[128];
     gtv_config_resolve_dicts(config, app_id, NULL, eff_dicts, sizeof(eff_dicts));
     if(eff_dicts[0])gtv_dict_set_langs(eff_dicts);
@@ -64,10 +67,14 @@ static GPtrArray *suggest_for_app(const GtvConfig *config,const gchar *app_id,co
         }
         gtv_dict_correct(prefix,out,GTV_SUGGEST_MAX);
     }else{
-        GHashTable *words=load_user_words();
-        if(words){
-            gtv_learned_completions(words,prefix,out,GTV_SUGGEST_MAX);
-            g_hash_table_unref(words);
+        if(context && *context)
+            gtv_ngram_predict(context,prefix,out,GTV_SUGGEST_MAX);
+        if(out->len<GTV_SUGGEST_MAX){
+            GHashTable *words=load_user_words();
+            if(words){
+                gtv_learned_completions(words,prefix,out,GTV_SUGGEST_MAX);
+                g_hash_table_unref(words);
+            }
         }
         if(out->len<GTV_SUGGEST_MAX)
             gtv_dict_complete(prefix,out,GTV_SUGGEST_MAX);

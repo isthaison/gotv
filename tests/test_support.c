@@ -1158,6 +1158,31 @@ static void test_dynamic_macros(void) {
     g_free(dt);
 }
 
+static void test_ngram(void) {
+    GtvConfig cfg = {.mode = GTV_TELEX, .modern = TRUE, .suggest_enabled = TRUE};
+    /* Trigram next-word prediction with empty prefix */
+    GPtrArray *tri = gtv_suggest_combined(&cfg, "cảm ơn ", "", FALSE);
+    g_assert_nonnull(tri);
+    g_assert_cmpuint(tri->len, >=, 2);
+    g_assert_cmpstr(g_ptr_array_index(tri, 0), ==, "bạn");
+    g_assert_cmpstr(g_ptr_array_index(tri, 1), ==, "nhiều");
+    g_ptr_array_unref(tri);
+
+    /* Bigram prediction with accent-folded prefix filtering */
+    GPtrArray *bi = gtv_suggest_combined(&cfg, "không ", "d", FALSE);
+    g_assert_nonnull(bi);
+    g_assert_cmpuint(bi->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(bi, 0), ==, "được");
+    g_ptr_array_unref(bi);
+
+    /* Context boost ranks "nay" first after "hôm " */
+    GPtrArray *ctx = gtv_suggest_combined(&cfg, "hôm ", "n", FALSE);
+    g_assert_nonnull(ctx);
+    g_assert_cmpuint(ctx->len, >=, 1);
+    g_assert_cmpstr(g_ptr_array_index(ctx, 0), ==, "nay");
+    g_ptr_array_unref(ctx);
+}
+
 int main(int argc,char **argv) {
     /* Isolate user dirs: suggestions must come from shipped seeds only,
      * never from the developer's real ~/.config files. */
@@ -1173,6 +1198,7 @@ int main(int argc,char **argv) {
     g_test_add_func("/support/dict",test_dict);
     g_test_add_func("/support/app-dicts",test_app_dicts);
     g_test_add_func("/support/suggest-combined",test_suggest_combined);
+    g_test_add_func("/support/ngram",test_ngram);
     g_test_add_func("/support/spelling",test_spelling);
     g_test_add_func("/support/macro-and-emoji",test_macro_and_emoji);
     g_test_add_func("/support/dynamic-macros",test_dynamic_macros);
