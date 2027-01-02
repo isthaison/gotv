@@ -1318,6 +1318,60 @@ static void test_ngram_realistic(void) {
     g_assert_cmpuint(e2, >, e1);
 }
 
+static void test_backup(void) {
+    gchar *src = g_dir_make_tmp("gotv-bkp-src-XXXXXX", NULL);
+    gchar *dst = g_dir_make_tmp("gotv-bkp-dst-XXXXXX", NULL);
+    gchar *bundle = g_build_filename(src, "backup.gotv-backup", NULL);
+
+    gchar *m_src = g_build_filename(src, "macros.txt", NULL);
+    gchar *n_src = g_build_filename(src, "learned-ngrams.txt", NULL);
+    g_assert_true(g_file_set_contents(m_src, "cty=Công ty TNHH SO95\n", -1, NULL));
+    g_assert_true(g_file_set_contents(n_src, "chào bạn\tnhé\t7\n", -1, NULL));
+
+    GError *err = NULL;
+    gint exp = gtv_backup_export(src, bundle, &err);
+    g_assert_no_error(err);
+    g_assert_cmpint(exp, ==, 2);
+
+    /* Inject disallowed path traversal key to verify strict allowlist */
+    GKeyFile *kf = g_key_file_new();
+    g_assert_true(g_key_file_load_from_file(kf, bundle, G_KEY_FILE_NONE, NULL));
+    g_key_file_set_string(kf, "files", "../evil.txt", "cHduZWQ=");
+    g_assert_true(g_key_file_save_to_file(kf, bundle, NULL));
+    g_key_file_free(kf);
+
+    gint imp = gtv_backup_import(dst, bundle, &err);
+    g_assert_no_error(err);
+    g_assert_cmpint(imp, ==, 2);
+
+    gchar *evil = g_build_filename(dst, "..", "evil.txt", NULL);
+    g_assert_false(g_file_test(evil, G_FILE_TEST_EXISTS));
+    g_free(evil);
+
+    gchar *m_dst = g_build_filename(dst, "macros.txt", NULL);
+    gchar *got = NULL;
+    g_assert_true(g_file_get_contents(m_dst, &got, NULL, NULL));
+    g_assert_cmpstr(got, ==, "cty=Công ty TNHH SO95\n");
+    g_free(got);
+
+    g_free(m_src); g_free(n_src); g_free(m_dst); g_free(bundle);
+    gchar *n_dst = g_build_filename(dst, "learned-ngrams.txt", NULL);
+    g_remove(n_dst); g_free(n_dst);
+    g_rmdir(src); g_rmdir(dst);
+    g_free(src); g_free(dst);
+}
+
+static void test_code_guard(void) {
+    GtvConfig cfg = {.mode = GTV_TELEX, .modern = TRUE, .suggest_enabled = TRUE};
+    const gchar *skip[] = {"https://example.com", "www.google.com", "user@mail.com", "foo_bar", "/usr/bin", "0xdead", NULL};
+    for (int i = 0; skip[i]; i++) {
+        GPtrArray *res = gtv_suggest_combined(&cfg, "hôm ", skip[i], FALSE);
+        g_assert_nonnull(res);
+        g_assert_cmpuint(res->len, ==, 0);
+        g_ptr_array_unref(res);
+    }
+}
+
 int main(int argc,char **argv) {
     /* Isolate user dirs: suggestions must come from shipped seeds only,
      * never from the developer's real ~/.config files. */
@@ -1336,6 +1390,8 @@ int main(int argc,char **argv) {
     g_test_add_func("/support/ngram",test_ngram);
     g_test_add_func("/support/ngram-learn",test_ngram_learn);
     g_test_add_func("/support/ngram-realistic",test_ngram_realistic);
+    g_test_add_func("/support/backup",test_backup);
+    g_test_add_func("/support/code-guard",test_code_guard);
     g_test_add_func("/support/spelling",test_spelling);
     g_test_add_func("/support/macro-and-emoji",test_macro_and_emoji);
     g_test_add_func("/support/dynamic-macros",test_dynamic_macros);

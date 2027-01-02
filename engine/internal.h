@@ -113,6 +113,8 @@ void gtv_ngram_learn(const gchar *context, const gchar *word);
 void gtv_ngram_stats(guint *out_contexts, guint *out_entries);
 gboolean gtv_ngram_save(void);
 void gtv_ngram_reload(void);
+gint gtv_backup_export(const gchar *config_dir, const gchar *out_path, GError **error);
+gint gtv_backup_import(const gchar *config_dir, const gchar *in_path, GError **error);
 gboolean gtv_apply_key(GArray *buf, gunichar key, GtvMode mode, gboolean modern);
 void gtv_compose(GArray *buf, gunichar key, GtvMode mode, gboolean modern);
 
