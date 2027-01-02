@@ -4,7 +4,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash
 #
 # Tùy chọn:
-#   --fcitx5        cài thêm adapter Fcitx5 (mặc định chỉ IBus)
+#   --fcitx5        cài thêm adapter Fcitx5 (ép bật, không đợi tự nhận diện)
+#   --ibus          chỉ cài IBus (tắt tự nhận diện Fcitx5)
 #   --apt-repo      thêm APT repository để tự cập nhật bằng apt (Debian/Ubuntu)
 #   --dnf-repo      thêm DNF repository để tự cập nhật bằng dnf (Fedora/RHEL)
 #   --version X.Y.Z cài đúng phiên bản (mặc định: bản mới nhất)
@@ -19,6 +20,10 @@ APT_REPO="${GOTV_APT_REPO:-https://isthaison.github.io/gotv/apt}"
 RPM_REPO="${GOTV_RPM_REPO:-https://isthaison.github.io/gotv/rpm}"
 
 WITH_FCITX5=0
+FCITX5_EXPLICIT=0
+FCITX5_AUTO=0
+FORCE_IBUS=0
+IM_DETECT_REASON=""
 USE_APT_REPO=0
 USE_DNF_REPO=0
 DRY_RUN=0
@@ -36,7 +41,8 @@ GoTV — cài đặt nhanh cho Linux (không cần build từ mã nguồn).
   curl -fsSL https://raw.githubusercontent.com/isthaison/gotv/main/install.sh | bash
 
 Tùy chọn:
-  --fcitx5        cài thêm adapter Fcitx5 (mặc định chỉ IBus)
+  --fcitx5        cài thêm adapter Fcitx5 (ép bật, không đợi tự nhận diện)
+  --ibus          chỉ cài IBus (tắt tự nhận diện Fcitx5)
   --apt-repo      thêm APT repository để tự cập nhật bằng apt (Debian/Ubuntu)
   --dnf-repo      thêm DNF repository để tự cập nhật bằng dnf (Fedora/RHEL)
   --version X.Y.Z cài đúng phiên bản (mặc định: bản mới nhất)
@@ -48,7 +54,8 @@ EOF
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --fcitx5) WITH_FCITX5=1 ;;
+        --fcitx5) WITH_FCITX5=1; FCITX5_EXPLICIT=1 ;;
+        --ibus) FORCE_IBUS=1 ;;
         --apt-repo) USE_APT_REPO=1 ;;
         --dnf-repo) USE_DNF_REPO=1 ;;
         --dry-run) DRY_RUN=1 ;;
@@ -59,6 +66,10 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+if [[ "$FCITX5_EXPLICIT" == 1 && "$FORCE_IBUS" == 1 ]]; then
+    die "Chỉ chọn một trong --fcitx5 hoặc --ibus."
+fi
 
 need_cmd() { command -v "$1" >/dev/null 2>&1; }
 
@@ -77,6 +88,39 @@ case "$machine" in
     *) die "Kiến trúc chưa được hỗ trợ: $machine (hiện hỗ trợ x86_64/amd64 và aarch64/arm64)." ;;
 esac
 
+# --- tự động nhận diện bộ khung gõ (IBus / Fcitx5) ---
+detect_im_framework() {
+    local im_env="${XMODIFIERS:-} ${GTK_IM_MODULE:-} ${QT_IM_MODULE:-} ${QT_IM_MODULES:-}"
+    local desktop="${XDG_CURRENT_DESKTOP:-} ${XDG_SESSION_DESKTOP:-}"
+
+    if [[ "$im_env" == *fcitx* ]]; then
+        IM_DETECT_REASON="biến môi trường IM (fcitx)"
+        return 0
+    fi
+    if need_cmd pgrep && pgrep -x fcitx5 >/dev/null 2>&1; then
+        IM_DETECT_REASON="tiến trình fcitx5 đang chạy"
+        return 0
+    fi
+    if need_cmd fcitx5-remote && fcitx5-remote --check >/dev/null 2>&1; then
+        IM_DETECT_REASON="fcitx5-remote đang hoạt động"
+        return 0
+    fi
+    if need_cmd fcitx5 && { ! need_cmd pgrep || ! pgrep -x ibus-daemon >/dev/null 2>&1; }; then
+        if [[ "$desktop" =~ (KDE|Hyprland|Sway|LXQt|Plasma) ]] || ! need_cmd ibus-daemon; then
+            IM_DETECT_REASON="đã cài fcitx5 (${desktop:-session})"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+if [[ "$FCITX5_EXPLICIT" != 1 && "$FORCE_IBUS" != 1 ]]; then
+    if detect_im_framework; then
+        WITH_FCITX5=1
+        FCITX5_AUTO=1
+    fi
+fi
+
 # --- chọn trình quản lý gói ---
 if need_cmd apt-get && need_cmd dpkg; then
     PKG=deb
@@ -84,6 +128,8 @@ elif need_cmd dnf; then
     PKG=rpm
 elif need_cmd yum; then
     PKG=rpm
+elif need_cmd pacman; then
+    die "Arch Linux chưa hỗ trợ cài tự động qua script này. Dùng AUR (gotv-bin / gotv-fcitx5-bin) hoặc xem https://github.com/${REPO}/blob/main/docs/distribution.md"
 else
     die "Không tìm thấy apt-get/dnf/yum. Hãy tải gói .deb hoặc .rpm thủ công từ https://github.com/${REPO}/releases/latest"
 fi
@@ -134,10 +180,21 @@ fi
 [[ -n "$main_url" ]] || die "Không tìm thấy gói $PKG cho $machine trong bản $version."
 
 log "📦 GoTV $version ($PKG, $machine)"
+if [[ "$FCITX5_AUTO" == 1 ]]; then
+    log "🔍 Tự nhận diện môi trường Fcitx5: ${IM_DETECT_REASON}"
+elif [[ "$FORCE_IBUS" == 1 ]]; then
+    log "🔍 Chế độ chỉ IBus (--ibus)"
+fi
 log "   • $(basename "$main_url")"
 if [[ "$WITH_FCITX5" == 1 ]]; then
-    [[ -n "$fcitx_url" ]] || die "Bản $version chưa có gói Fcitx5 cho $machine."
-    log "   • $(basename "$fcitx_url")"
+    if [[ -n "$fcitx_url" ]]; then
+        log "   • $(basename "$fcitx_url")"
+    elif [[ "$FCITX5_AUTO" == 1 ]]; then
+        warn "Bản $version chưa có gói Fcitx5 cho $machine — sẽ chỉ cài gói IBus."
+        WITH_FCITX5=0
+    else
+        die "Bản $version chưa có gói Fcitx5 cho $machine."
+    fi
 fi
 
 if [[ "$DRY_RUN" == 1 ]]; then
