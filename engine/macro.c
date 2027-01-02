@@ -108,6 +108,40 @@ void gtv_tables_reload(void){
     g_mutex_unlock(&gif_mutex);
 }
 
+/* Expand dynamic template placeholders in macro values using local time.
+ * Zero allocations when the value contains no "{{". */
+static gchar* expand_macro_templates(const gchar *text){
+    if(!text || !strstr(text, "{{")) return g_strdup(text);
+    GDateTime *now = g_date_time_new_now_local();
+    if(!now) return g_strdup(text);
+
+    gchar *date_vn = g_date_time_format(now, "%d/%m/%Y");
+    gchar *date_iso = g_date_time_format(now, "%Y-%m-%d");
+    gchar *time_hm = g_date_time_format(now, "%H:%M");
+    gchar *datetime = g_date_time_format(now, "%d/%m/%Y %H:%M");
+    gchar *year = g_date_time_format(now, "%Y");
+    gchar *month = g_date_time_format(now, "%m");
+    gchar *day = g_date_time_format(now, "%d");
+
+    GString *out = g_string_new(NULL);
+    const gchar *p = text;
+    while(*p){
+        if(g_str_has_prefix(p, "{{date}}")){ g_string_append(out, date_vn); p += 8; }
+        else if(g_str_has_prefix(p, "{{date_iso}}")){ g_string_append(out, date_iso); p += 12; }
+        else if(g_str_has_prefix(p, "{{time}}")){ g_string_append(out, time_hm); p += 8; }
+        else if(g_str_has_prefix(p, "{{datetime}}")){ g_string_append(out, datetime); p += 12; }
+        else if(g_str_has_prefix(p, "{{year}}")){ g_string_append(out, year); p += 8; }
+        else if(g_str_has_prefix(p, "{{month}}")){ g_string_append(out, month); p += 9; }
+        else if(g_str_has_prefix(p, "{{day}}")){ g_string_append(out, day); p += 7; }
+        else { g_string_append_c(out, *p++); }
+    }
+
+    g_free(date_vn); g_free(date_iso); g_free(time_hm); g_free(datetime);
+    g_free(year); g_free(month); g_free(day);
+    g_date_time_unref(now);
+    return g_string_free(out, FALSE);
+}
+
 /* Trả về chuỗi mới (caller g_free) nếu là macro, hoặc NULL nếu không khớp */
 gchar* expand_macro(const char *word){
     if(!word || !*word) return NULL;
@@ -118,7 +152,7 @@ gchar* expand_macro(const char *word){
         v = g_hash_table_lookup(macro_fold, lower);
         g_free(lower);
     }
-    return v ? g_strdup((const gchar *)v) : NULL;
+    return v ? expand_macro_templates((const gchar *)v) : NULL;
 }
 
 /* Trả về chuỗi mới (caller g_free) nếu là emoji, hoặc NULL nếu không khớp */

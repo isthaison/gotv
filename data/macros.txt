@@ -9,3 +9,9 @@ ko=không
 ntn=như thế nào
 cx=cũng
 cb=chuẩn bị
+
+# Dynamic date/time templates: {{date}}, {{date_iso}}, {{time}}, {{datetime}}, {{year}}, {{month}}, {{day}}
+;date={{date}}
+;iso={{date_iso}}
+;time={{time}}
+;now={{datetime}}

@@ -1129,6 +1129,35 @@ static void test_charset(void) {
     g_rmdir(tmp); g_free(tmp);
 }
 
+static void test_dynamic_macros(void) {
+    gtv_tables_reload();
+    gchar *d = expand_macro(";date");
+    g_assert_nonnull(d);
+    g_assert_cmpuint(strlen(d), ==, 10);
+    g_assert_cmpint(d[2], ==, '/');
+    g_assert_cmpint(d[5], ==, '/');
+    g_free(d);
+
+    gchar *iso = expand_macro(";iso");
+    g_assert_nonnull(iso);
+    g_assert_cmpuint(strlen(iso), ==, 10);
+    g_assert_cmpint(iso[4], ==, '-');
+    g_assert_cmpint(iso[7], ==, '-');
+    g_free(iso);
+
+    gchar *t = expand_macro(";time");
+    g_assert_nonnull(t);
+    g_assert_cmpuint(strlen(t), ==, 5);
+    g_assert_cmpint(t[2], ==, ':');
+    g_free(t);
+
+    gchar *dt = expand_macro(";now");
+    g_assert_nonnull(dt);
+    g_assert_cmpuint(strlen(dt), ==, 16);
+    g_assert_cmpint(dt[10], ==, ' ');
+    g_free(dt);
+}
+
 int main(int argc,char **argv) {
     /* Isolate user dirs: suggestions must come from shipped seeds only,
      * never from the developer's real ~/.config files. */
@@ -1146,6 +1175,7 @@ int main(int argc,char **argv) {
     g_test_add_func("/support/suggest-combined",test_suggest_combined);
     g_test_add_func("/support/spelling",test_spelling);
     g_test_add_func("/support/macro-and-emoji",test_macro_and_emoji);
+    g_test_add_func("/support/dynamic-macros",test_dynamic_macros);
     g_test_add_func("/support/table-manage",test_table_manage);
     g_test_add_func("/support/learn",test_learn);
     g_test_add_func("/support/config-defaults",test_config_defaults);
