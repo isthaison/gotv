@@ -140,7 +140,10 @@ static void update_context(IBusGoTVEngine *e, const char *committed){
         g_string_assign(e->sentence_context, "");
         return;
     }
-    if(e->sentence_context->len > 0) g_string_append_c(e->sentence_context, ' ');
+    if(e->sentence_context->len > 0){
+        gtv_ngram_learn(e->sentence_context->str, committed);
+        g_string_append_c(e->sentence_context, ' ');
+    }
     g_string_append(e->sentence_context, committed);
     if(e->sentence_context->len > 120){
         gchar **tokens = g_strsplit_set(e->sentence_context->str, " ", -1);

@@ -176,8 +176,10 @@ static const BuiltinNgram kBuiltinNgrams[] = {
 };
 
 static GHashTable *user_ngrams = NULL;
+static GHashTable *user_ngrams_folded = NULL;
 static gboolean user_ngrams_loaded = FALSE;
 static GHashTable *learned_ngrams = NULL;
+static GHashTable *learned_ngrams_folded = NULL;
 static gboolean learned_ngrams_loaded = FALSE;
 static gchar *learned_ngrams_path = NULL;
 static GMutex ngram_mutex;
@@ -186,14 +188,63 @@ static void free_cand_array(gpointer p) {
     g_ptr_array_unref((GPtrArray *)p);
 }
 
-static void add_or_bump_cand(GHashTable *table, const gchar *ctx_key, const gchar *word, guint add_count) {
+static void add_cand_unique_ci(GPtrArray *out, const gchar *word, guint max) {
+    if (!out || !word || !*word || out->len >= max) return;
+    gchar *low = g_utf8_strdown(word, -1);
+    for (guint i = 0; i < out->len; i++) {
+        const gchar *existing = g_ptr_array_index(out, i);
+        gchar *el = g_utf8_strdown(existing, -1);
+        gboolean same = (strcmp(el, low) == 0);
+        g_free(el);
+        if (same) {
+            g_free(low);
+            return;
+        }
+    }
+    g_free(low);
+    g_ptr_array_add(out, g_strdup(word));
+}
+
+/* Filter out noise (URLs, code identifiers, numbers, symbols, overly long strings)
+ * so learned-ngrams.txt stays clean and high-signal. */
+static gboolean is_valid_ngram_word(const gchar *word) {
+    if (!word || !*word || !g_utf8_validate(word, -1, NULL)) return FALSE;
+    glong len = g_utf8_strlen(word, -1);
+    if (len < 1 || len > 24) return FALSE;
+    if (strstr(word, "://") || strstr(word, "www.")) return FALSE;
+
+    gboolean has_alpha = FALSE;
+    for (const gchar *p = word; *p; p = g_utf8_next_char(p)) {
+        gunichar c = g_utf8_get_char(p);
+        if (g_unichar_isalpha(c)) {
+            has_alpha = TRUE;
+        } else if (c == ' ' || c == '-' || c == '\'') {
+            continue;
+        } else {
+            return FALSE;
+        }
+    }
+    return has_alpha;
+}
+
+static void add_or_bump_cand(GHashTable *table, GHashTable *folded_table,
+                             const gchar *ctx_key, const gchar *word, guint add_count) {
     if (!table || !ctx_key || !*ctx_key || !word || !*word || add_count == 0) return;
 
     GPtrArray *list = g_hash_table_lookup(table, ctx_key);
     if (!list) {
         if (g_hash_table_size(table) >= GTV_NGRAM_MAX_CONTEXTS) return;
         list = g_ptr_array_new_with_free_func(ngram_cand_free);
-        g_hash_table_insert(table, g_strdup(ctx_key), list);
+        gchar *key_dup = g_strdup(ctx_key);
+        g_hash_table_insert(table, key_dup, list);
+        if (folded_table) {
+            gchar *fkey = gtv_fold_accents(ctx_key);
+            if (fkey && *fkey && !g_hash_table_contains(folded_table, fkey)) {
+                g_hash_table_insert(folded_table, fkey, list);
+            } else {
+                g_free(fkey);
+            }
+        }
     }
 
     for (guint i = 0; i < list->len; i++) {
@@ -219,7 +270,7 @@ static void add_or_bump_cand(GHashTable *table, const gchar *ctx_key, const gcha
     g_ptr_array_sort(list, compare_cand_desc);
 }
 
-static void parse_ngram_file(GHashTable *table, const gchar *path) {
+static void parse_ngram_file(GHashTable *table, GHashTable *folded_table, const gchar *path) {
     gchar *contents = NULL;
     if (!path || !g_file_get_contents(path, &contents, NULL, NULL)) return;
 
@@ -244,7 +295,7 @@ static void parse_ngram_file(GHashTable *table, const gchar *path) {
             gchar *cnt_str = g_strstrip(tab2 + 1);
             unsigned long cnt = strtoul(cnt_str, NULL, 10);
             if (*cand) {
-                add_or_bump_cand(table, ctx, cand, (cnt > 0 && cnt < G_MAXUINT) ? (guint)cnt : 1);
+                add_or_bump_cand(table, folded_table, ctx, cand, (cnt > 0 && cnt < G_MAXUINT) ? (guint)cnt : 1);
             }
         } else {
             /* Simple list format: context<TAB>cand1 cand2 ... (or comma-separated) */
@@ -257,7 +308,7 @@ static void parse_ngram_file(GHashTable *table, const gchar *path) {
             for (guint j = 0; parts && parts[j]; j++) {
                 gchar *w = g_strstrip(parts[j]);
                 if (*w) {
-                    add_or_bump_cand(table, ctx, w, rank_weight > 1 ? rank_weight-- : 1);
+                    add_or_bump_cand(table, folded_table, ctx, w, rank_weight > 1 ? rank_weight-- : 1);
                 }
             }
             g_strfreev(parts);
@@ -272,9 +323,10 @@ static void load_user_ngrams_locked(void) {
     if (user_ngrams_loaded) return;
     user_ngrams_loaded = TRUE;
     user_ngrams = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, free_cand_array);
+    user_ngrams_folded = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
     gchar *path = gtv_data_path("ngrams.txt");
-    parse_ngram_file(user_ngrams, path);
+    parse_ngram_file(user_ngrams, user_ngrams_folded, path);
     g_free(path);
 }
 
@@ -282,10 +334,11 @@ static void load_learned_ngrams_locked(void) {
     if (learned_ngrams_loaded) return;
     learned_ngrams_loaded = TRUE;
     learned_ngrams = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, free_cand_array);
+    learned_ngrams_folded = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 
     g_free(learned_ngrams_path);
     learned_ngrams_path = gtv_learned_path("learned-ngrams.txt");
-    parse_ngram_file(learned_ngrams, learned_ngrams_path);
+    parse_ngram_file(learned_ngrams, learned_ngrams_folded, learned_ngrams_path);
 }
 
 static gboolean save_learned_ngrams_locked(void) {
@@ -312,19 +365,33 @@ static gboolean save_learned_ngrams_locked(void) {
 
 void gtv_ngram_reload(void) {
     g_mutex_lock(&ngram_mutex);
-    if (user_ngrams) {
-        g_hash_table_destroy(user_ngrams);
-        user_ngrams = NULL;
-    }
+    if (user_ngrams_folded) { g_hash_table_destroy(user_ngrams_folded); user_ngrams_folded = NULL; }
+    if (user_ngrams) { g_hash_table_destroy(user_ngrams); user_ngrams = NULL; }
     user_ngrams_loaded = FALSE;
-    if (learned_ngrams) {
-        g_hash_table_destroy(learned_ngrams);
-        learned_ngrams = NULL;
-    }
+    if (learned_ngrams_folded) { g_hash_table_destroy(learned_ngrams_folded); learned_ngrams_folded = NULL; }
+    if (learned_ngrams) { g_hash_table_destroy(learned_ngrams); learned_ngrams = NULL; }
     learned_ngrams_loaded = FALSE;
     load_user_ngrams_locked();
     load_learned_ngrams_locked();
     g_mutex_unlock(&ngram_mutex);
+}
+
+void gtv_ngram_stats(guint *out_contexts, guint *out_entries) {
+    guint ctxs = 0, entries = 0;
+    g_mutex_lock(&ngram_mutex);
+    load_learned_ngrams_locked();
+    if (learned_ngrams) {
+        ctxs = g_hash_table_size(learned_ngrams);
+        GHashTableIter iter;
+        gpointer k, v;
+        g_hash_table_iter_init(&iter, learned_ngrams);
+        while (g_hash_table_iter_next(&iter, &k, &v)) {
+            entries += ((const GPtrArray *)v)->len;
+        }
+    }
+    g_mutex_unlock(&ngram_mutex);
+    if (out_contexts) *out_contexts = ctxs;
+    if (out_entries) *out_entries = entries;
 }
 
 gboolean gtv_ngram_save(void) {
@@ -396,7 +463,7 @@ static void collect_from_table(GHashTable *table, const gchar *key,
     for (guint i = 0; i < list->len && out->len < max; i++) {
         const NgramCand *c = g_ptr_array_index(list, i);
         if (c->word && candidate_matches_prefix(c->word, prefix_lower, prefix_folded)) {
-            add_candidate_unique(out, c->word);
+            add_cand_unique_ci(out, c->word, max);
         }
     }
 }
@@ -404,8 +471,9 @@ static void collect_from_table(GHashTable *table, const gchar *key,
 static void collect_for_key(const gchar *key, const gchar *prefix_lower, const gchar *prefix_folded,
                             GPtrArray *out, guint max) {
     if (!key || !*key || out->len >= max) return;
+    gchar *folded_key = gtv_fold_accents(key);
 
-    /* 1. Personal learned n-grams (highest priority) + 2. External overlay */
+    /* 1. Exact personal learned n-grams + 2. Exact external overlay */
     g_mutex_lock(&ngram_mutex);
     load_learned_ngrams_locked();
     load_user_ngrams_locked();
@@ -413,20 +481,46 @@ static void collect_for_key(const gchar *key, const gchar *prefix_lower, const g
     collect_from_table(user_ngrams, key, prefix_lower, prefix_folded, out, max);
     g_mutex_unlock(&ngram_mutex);
 
-    if (out->len >= max) return;
-
-    /* 3. Built-in curated Vietnamese table */
-    for (size_t i = 0; kBuiltinNgrams[i].ctx != NULL; i++) {
-        if (strcmp(kBuiltinNgrams[i].ctx, key) == 0) {
-            for (size_t j = 0; j < 5 && kBuiltinNgrams[i].next[j] && out->len < max; j++) {
-                const gchar *w = kBuiltinNgrams[i].next[j];
-                if (candidate_matches_prefix(w, prefix_lower, prefix_folded)) {
-                    add_candidate_unique(out, w);
+    if (out->len < max) {
+        /* 3. Exact built-in curated Vietnamese table */
+        for (size_t i = 0; kBuiltinNgrams[i].ctx != NULL; i++) {
+            if (strcmp(kBuiltinNgrams[i].ctx, key) == 0) {
+                for (size_t j = 0; j < 5 && kBuiltinNgrams[i].next[j] && out->len < max; j++) {
+                    const gchar *w = kBuiltinNgrams[i].next[j];
+                    if (candidate_matches_prefix(w, prefix_lower, prefix_folded)) {
+                        add_cand_unique_ci(out, w, max);
+                    }
                 }
+                break;
             }
-            break;
         }
     }
+
+    /* 4. Accent-folded context fallback (e.g., "cam on " matches "cảm ơn") */
+    if (out->len < max && folded_key && *folded_key) {
+        g_mutex_lock(&ngram_mutex);
+        collect_from_table(learned_ngrams_folded, folded_key, prefix_lower, prefix_folded, out, max);
+        collect_from_table(user_ngrams_folded, folded_key, prefix_lower, prefix_folded, out, max);
+        g_mutex_unlock(&ngram_mutex);
+
+        if (out->len < max) {
+            for (size_t i = 0; kBuiltinNgrams[i].ctx != NULL && out->len < max; i++) {
+                gchar *bf = gtv_fold_accents(kBuiltinNgrams[i].ctx);
+                gboolean match = (bf && strcmp(bf, folded_key) == 0);
+                g_free(bf);
+                if (match) {
+                    for (size_t j = 0; j < 5 && kBuiltinNgrams[i].next[j] && out->len < max; j++) {
+                        const gchar *w = kBuiltinNgrams[i].next[j];
+                        if (candidate_matches_prefix(w, prefix_lower, prefix_folded)) {
+                            add_cand_unique_ci(out, w, max);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    g_free(folded_key);
 }
 
 void gtv_ngram_learn(const gchar *context, const gchar *word) {
@@ -435,12 +529,7 @@ void gtv_ngram_learn(const gchar *context, const gchar *word) {
 
     gchar *trimmed = g_strdup(word);
     g_strstrip(trimmed);
-    if (!*trimmed || strchr(trimmed, '\t') || strchr(trimmed, '\n') || strchr(trimmed, '\r')) {
-        g_free(trimmed);
-        return;
-    }
-    /* Learn single words or short two-word phrases only */
-    if (g_utf8_strlen(trimmed, -1) > 48) {
+    if (!is_valid_ngram_word(trimmed)) {
         g_free(trimmed);
         return;
     }
@@ -448,7 +537,7 @@ void gtv_ngram_learn(const gchar *context, const gchar *word) {
     gchar *w_prev = NULL;
     gchar *w_last = NULL;
     int n = extract_tail_words(context, &w_prev, &w_last);
-    if (n == 0 || !w_last) {
+    if (n == 0 || !w_last || !is_valid_ngram_word(w_last)) {
         g_free(trimmed);
         g_free(w_prev);
         g_free(w_last);
@@ -457,10 +546,10 @@ void gtv_ngram_learn(const gchar *context, const gchar *word) {
 
     g_mutex_lock(&ngram_mutex);
     load_learned_ngrams_locked();
-    add_or_bump_cand(learned_ngrams, w_last, trimmed, 1);
-    if (n >= 2 && w_prev) {
+    add_or_bump_cand(learned_ngrams, learned_ngrams_folded, w_last, trimmed, 1);
+    if (n >= 2 && w_prev && is_valid_ngram_word(w_prev)) {
         gchar *tri_key = g_strdup_printf("%s %s", w_prev, w_last);
-        add_or_bump_cand(learned_ngrams, tri_key, trimmed, 1);
+        add_or_bump_cand(learned_ngrams, learned_ngrams_folded, tri_key, trimmed, 1);
         g_free(tri_key);
     }
     save_learned_ngrams_locked();

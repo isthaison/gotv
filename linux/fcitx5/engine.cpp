@@ -596,6 +596,9 @@ void GoTVState::appendContext(const char *text) {
     if (!text || !*text) {
         return;
     }
+    if (!sentenceContext_.empty() && config_.suggest_enabled) {
+        gtv_ngram_learn(sentenceContext_.c_str(), text);
+    }
     sentenceContext_.append(text);
     if (sentenceContext_.size() > kMaxContextBytes) {
         sentenceContext_.erase(0, sentenceContext_.size() - kMaxContextBytes);

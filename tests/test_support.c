@@ -1294,6 +1294,28 @@ static void test_ngram_realistic(void) {
     GPtrArray *safe = gtv_suggest_combined(&cfg, "\xff\xfe", "a", FALSE);
     g_assert_nonnull(safe);
     g_ptr_array_unref(safe);
+
+    /* 7. Accent-folded context fallback: "cam on " matches "cảm ơn" */
+    GPtrArray *unacc = gtv_suggest_combined(&cfg, "cam on ", "", FALSE);
+    g_assert_nonnull(unacc);
+    g_assert_cmpuint(unacc->len, >=, 2);
+    g_assert_cmpstr(g_ptr_array_index(unacc, 0), ==, "bạn");
+    g_ptr_array_unref(unacc);
+
+    /* 8. Noise filtering & stats: URLs, code identifiers, numbers are ignored */
+    guint c0 = 0, e0 = 0, c1 = 0, e1 = 0;
+    gtv_ngram_stats(&c0, &e0);
+    gtv_ngram_learn("kiểm thử ", "https://example.com");
+    gtv_ngram_learn("kiểm thử ", "123456");
+    gtv_ngram_learn("kiểm thử ", "foo_bar_baz");
+    gtv_ngram_stats(&c1, &e1);
+    g_assert_cmpuint(c1, ==, c0);
+    g_assert_cmpuint(e1, ==, e0);
+
+    gtv_ngram_learn("kiểm thử ", "thành");
+    guint c2 = 0, e2 = 0;
+    gtv_ngram_stats(&c2, &e2);
+    g_assert_cmpuint(e2, >, e1);
 }
 
 int main(int argc,char **argv) {
