@@ -126,7 +126,11 @@ endif
 GLIB_STATIC_FIXUPS = $(BUILD_ROOT)/win-static/windows/tsf/wcrtomb_slot.o
 
 # Versioned engine DLL (real text service, lives in ver\<V>\).
+ifeq ($(WIN_ARCH),arm64)
+TSF_ENGINE_LDFLAGS ?= -shared -nodefaultlibs windows/tsf/gtv_engine.def $(STATIC_ENGINE_OBJS) $(GLIB_STATIC_LIBS) $(GLIB_STATIC_FIXUPS) -Wl,--allow-multiple-definition -mwindows
+else
 TSF_ENGINE_LDFLAGS ?= -shared -nodefaultlibs windows/tsf/gtv_engine.def $(STATIC_ENGINE_OBJS) $(GLIB_STATIC_LIBS) $(GLIB_STATIC_FIXUPS) -Wl,--allow-multiple-definition -Wl,--exclude-libs,ALL -mwindows
+endif
 
 RC_SRC = windows/resource.rc
 
