@@ -1,0 +1,225 @@
+# GoTV curated Vietnamese next-word n-grams (UTF-8)
+# Format:
+#   context words<TAB>cand1,cand2,cand3,...
+#   context words<TAB>candidate<TAB>weight
+#
+# User file at ~/.config/gotv/ngrams.txt overrides this file.
+# Personal learned phrases are stored separately in learned-ngrams.txt.
+
+# ── Giao tiếp & chat hằng ngày ──────────────────────────────────────
+xin chào	bạn,mọi người,anh,chị,em
+chào bạn	nhé,nha,hôm nay,đã,có thể
+chào anh	em gửi,cho em,ạ,hôm nay,chị
+chào chị	em gửi,cho em,ạ,hôm nay,anh
+chào mọi	người,người ơi
+mọi người	ơi,nhé,đã,có thể,cùng
+cảm ơn	bạn,nhiều,anh,chị,em
+cảm ơn bạn	rất nhiều,nhiều,đã,nhé,nha
+cảm ơn anh	nhiều,rất nhiều,đã,ạ,nhiều ạ
+cảm ơn chị	nhiều,rất nhiều,đã,ạ,nhiều ạ
+cảm ơn em	nhiều,rất nhiều,đã,nhé,nha
+rất cảm	ơn,kích,động,phục
+xin lỗi	bạn,anh,chị,vì,đã
+không có	gì,vấn đề,chi,ai,thời gian
+không sao	đâu,cả,nhé,ạ,hết
+rất vui	được,khi,nếu,vì,quá
+chúc bạn	một ngày,thành công,may mắn,vui vẻ,sức khỏe
+chúc mừng	năm mới,sinh nhật,bạn,anh,chị
+hẹn gặp	lại,nhau,bạn,anh,sớm
+tạm biệt	bạn,anh,chị,mọi người,nhé
+bạn ơi	cho mình,giúp mình,xem giúp,có rảnh,đã
+anh ơi	cho em,giúp em,xem giúp,em hỏi,ạ
+chị ơi	cho em,giúp em,xem giúp,em hỏi,ạ
+em ơi	kiểm tra,xem giúp,gửi lại,cho anh,cho chị
+cho mình	hỏi,xin,biết,xem,gửi
+cho em	hỏi,xin,gửi,biết,xem
+giúp mình	kiểm tra,xem,sửa,xử lý,tìm
+xem giúp	mình,em,anh,chị,với
+nhắn cho	mình,em,anh,chị,bạn
+gọi cho	mình,em,anh,chị,bạn
+để mình	kiểm tra,xem,xử lý,thử,gửi
+để em	kiểm tra,xem,xử lý,làm,gửi
+có gì	mới,nhắn,không,thắc mắc,báo
+nhớ nhé	bạn,em,anh,chị,đừng quên
+đúng rồi	đó,bạn,anh,chị,ạ
+ổn rồi	nhé,bạn,anh,chị,ạ
+xong rồi	nhé,anh,chị,bạn,ạ
+
+# ── Thời gian & kế hoạch ────────────────────────────────────────────
+hôm nay	mình,em,anh,tôi,trời
+hôm qua	mình,em,anh,đã,có
+ngày mai	mình,em,anh,sẽ,họp
+tuần này	mình,em,anh,có,cần
+tuần sau	mình,em,anh,sẽ,có
+tuần trước	mình,em,anh,đã,có
+tháng này	mình,em,anh,có,đã
+tháng sau	mình,em,anh,sẽ,có
+cuối tuần	này,vui vẻ,mình,đi,rảnh
+buổi sáng	hôm nay,mai,tốt lành,này,chào
+buổi chiều	hôm nay,mai,này,vui vẻ,họp
+buổi tối	hôm nay,mai,vui vẻ,ngủ ngon,này
+sắp tới	sẽ,mình,bên,có,ra mắt
+ngay bây	giờ,lúc này
+bây giờ	mình,em,anh,có thể,đang
+sau khi	hoàn thành,cập nhật,xong,kiểm tra,cài đặt
+trước khi	gửi,phát hành,merge,chạy,bắt đầu
+trong khi	đó,chờ,chạy,gõ,sử dụng
+trong lúc	này,chờ,đó,mình,em
+thời gian	qua,tới,tối đa,tối thiểu,biểu
+kế hoạch	mới,tuần,tháng,chi tiết,triển khai
+lịch họp	tuần,hôm nay,ngày mai,chiều,sáng
+
+# ── Văn phòng, email & quản lý công việc ────────────────────────────
+trân trọng	kính chào,cảm ơn,thông báo,gửi,kính
+kính gửi	anh,chị,quý khách,ban lãnh đạo,phòng
+vui lòng	kiểm tra,gửi lại,liên hệ,xem,thử
+báo cáo	tiến độ,công việc,kết quả,tổng hợp,lỗi
+tiến độ	dự án,công việc,hiện tại,tuần,rất tốt
+dự án	này,của,đang,mới,lớn
+tài liệu	hướng dẫn,kỹ thuật,đính kèm,tham khảo,mới
+đính kèm	file,tài liệu,bản,ảnh,báo cáo
+gửi lại	cho mình,giúp mình,bản,file,thông tin
+xác nhận	giúp,lại,đã nhận,thông tin,đơn hàng
+liên hệ	lại,với,qua email,trực tiếp,sớm
+đề xuất	phương án,giải pháp,thay đổi,mới,thêm
+phương án	này,mới,tốt nhất,tối ưu,dự phòng
+giải pháp	tốt nhất,tạm thời,lâu dài,tối ưu,này
+giải quyết	vấn đề,triệt để,nhanh,xong,lỗi
+vấn đề	này,gì,đã được,nghiêm trọng,nhỏ
+yêu cầu	này,của,mới,bắt buộc,hệ thống
+thông báo	mới,quan trọng,lỗi,cập nhật,cho
+thông tin	chi tiết,cá nhân,liên hệ,mới,quan trọng
+cuộc họp	hôm nay,ngày mai,sắp tới,tuần,đã
+biên bản	cuộc họp,bàn giao,nghiệm thu,làm việc,này
+quy trình	làm việc,cài đặt,phát hành,kiểm thử,duyệt
+bàn giao	công việc,dự án,sản phẩm,tài liệu,xong
+phối hợp	cùng,với,tốt,giữa,nhanh
+hoàn thành	xong,đúng hạn,nhiệm vụ,dự án,bước
+hoàn thiện	hơn,sản phẩm,tính năng,tài liệu,phần
+
+# ── Lập trình, DevOps, Git & Hệ thống ───────────────────────────────
+mã nguồn	mở,sạch,của,dự án,trên
+phần mềm	này,mã nguồn mở,miễn phí,mới,tốt
+ứng dụng	này,web,di động,desktop,của
+tính năng	mới,này,chính,đã,hỗ trợ
+phiên bản	mới,mới nhất,cũ,hiện tại,ổn định
+cập nhật	mới,thêm,bản,lại,tự động
+phát hành	bản mới,phiên bản,chính thức,trên,công khai
+triển khai	lên,hệ thống,mới,thực tế,tự động
+tự động	cập nhật,hóa,nhận diện,chạy,build
+kiểm tra	lại,xem,lỗi,CI,bản
+kiểm thử	tự động,thực tế,đơn vị,tích hợp,xong
+biên dịch	lỗi,thành công,trên,bằng,nhanh
+giao diện	mới,người dùng,sạch,tối,sáng
+trải nghiệm	người dùng,mượt,tốt,mới,thực tế
+tối ưu	hóa,hiệu năng,tốc độ,bộ nhớ,code
+hiệu năng	cao,tốt,tối ưu,ổn định,nhanh
+bảo mật	cao,thông tin,dữ liệu,hệ thống,tốt
+lỗ hổng	bảo mật,nghiêm trọng,cần vá,đã vá,cao
+cấu hình	hệ thống,mặc định,mới,file,lại
+cài đặt	nhanh,tự động,lại,mới,xong
+gỡ cài	đặt
+khởi động	lại,nhanh,cùng,hệ thống,ứng dụng
+lỗi khi	cài đặt,chạy,build,mở,tải
+đã sửa	lỗi,xong,trong,trên,và
+sửa lỗi	này,xong,hiển thị,tải,bảo mật
+xử lý	lỗi,nhanh,ngoại lệ,xong,tốt
+cơ sở	dữ liệu,hạ tầng,lý thuyết
+dữ liệu	mới,người dùng,cá nhân,lớn,sạch
+bộ nhớ	đệm,RAM,trống,đầy,cao
+tài khoản	của,người dùng,GitHub,Google,mới
+đăng nhập	vào,bằng,lại,thành công,thất bại
+đăng ký	mới,tài khoản,thành công,nhận,ngay
+đăng xuất	khỏi,tài khoản,và
+mật khẩu	mới,cũ,mạnh,không đúng,của
+kết nối	mạng,server,database,thành công,bị lỗi
+máy chủ	mới,chính,dự phòng,cục bộ,đang
+hệ điều	hành
+điện toán	đám mây
+mạng xã	hội
+pull request	mới,này,đã merge,vào main,của
+github actions	đã pass,đang chạy,bị lỗi,tự động
+môi trường	phát triển,thực tế,test,Windows,Linux
+
+# ── Học tập, kinh doanh & đời sống ──────────────────────────────────
+kinh nghiệm	làm việc,thực tế,của,hay,quý
+chất lượng	cao,tốt,sản phẩm,dịch vụ,ổn định
+sản phẩm	mới,này,của,tốt,chính
+dịch vụ	này,khách hàng,của,tốt,chuyên nghiệp
+khách hàng	mới,của,thân thiết,hỏi,đã
+đơn hàng	của,mới,này,đã,thành công
+thanh toán	qua,thành công,online,bằng,ngay
+chuyển khoản	cho,ngân hàng,thành công,xong,ngay
+giao hàng	nhanh,tận nơi,thành công,hôm nay,ngày mai
+ngân hàng	nhà nước,số,của,tài khoản,này
+tài chính	cá nhân,kế toán,công ty,năm,tốt
+chi phí	thấp,cao,duy trì,tối ưu,dự kiến
+doanh thu	tháng,năm,tăng,giảm,mục tiêu
+sức khỏe	tốt,dồi dào,của,là,quan trọng
+gia đình	bạn,mình,em,anh,hạnh phúc
+thời tiết	hôm nay,ngày mai,đẹp,mưa,nắng
+địa chỉ	của,email,nhà,mới,chính xác
+số điện	thoại
+căn cước	công dân
+học hỏi	thêm,kinh nghiệm,nhiều,mới,từ
+nghiên cứu	và,thêm,mới,sâu,của
+phân tích	dữ liệu,vấn đề,kỹ,lại,chi tiết
+so sánh	giữa,với,hai,các,kết quả
+
+# ── Bigrams bổ sung (tự nhiên & tần suất cao) ───────────────────────
+nghiêm	trọng,túc,ngặt,chỉnh
+chi	tiết,phí,tiêu,nhánh
+hợp	lý,tác,đồng,nhất,lệ
+sẵn	sàng,có,lòng,sàn
+liên	tục,hệ,quan,kết,minh
+đặc	biệt,điểm,thù,tả,trưng
+thực	tế,hiện,thi,sự,đơn
+kết	quả,nối,thúc,luận,hợp
+bắt	đầu,buộc,tay,được,nhịp
+tiếp	tục,theo,nhận,cận,xúc
+chuyển	đổi,tiếp,khoản,sang,giao
+mở	rộng,file,lên,ra,rộng thêm
+đóng	góp,gói,lại,cửa,băng
+ghi	nhận,chú,nhớ,lại,chép
+tạo	ra,mới,file,bản,tài khoản
+xóa	bỏ,file,dữ liệu,lại,nhanh
+tìm	kiếm,hiểu,thấy,ra,lại
+chạy	thử,nhanh,tốt,ổn,lại
+gặp	lỗi,lại,nhau,khó khăn,vấn đề
+đảm	bảo,nhận,đương
+sử	dụng,lý
+phù	hợp,đổng
+đơn	giản,hàng,vị,điệu,độc
+chính	xác,thức,sách,là,mình
+nhanh	chóng,hơn,nhất,lên,gọn
+dễ	dàng,hiểu,dùng,chịu,nhớ
+ổn	định,hơn,rồi,chưa,áp
+sạch	sẽ,hơn,đẹp,gọn,bóng
+hiển	thị,nhiên
+trình	duyệt,dịch,bày,độ
+bàn	phím,giao,luận,bạc,ghế
+chuột	phải,trái,không dây,máy tính
+màn	hình,ảnh,chắn
+tốc	độ,ký,hành
+dung	lượng,tích,mạo,nạp
+màu	sắc,tối,sáng,trắng,đen
+người	dùng,Việt,làm,đọc,xem
+tên	miền,gọi,file,đầy đủ,của
+đường	dẫn,link,truyền,phố,đi
+bản	mới,vá,quyền,ghi,dịch
+cách	dùng,cài,xử lý,làm,khác
+loại	bỏ,hình,này,khác,gì
+tất	cả,nhiên,yếu,cả mọi
+mọi	người,thứ,việc,lúc,nơi
+hãy	thử,kiểm tra,cập nhật,gửi,bắt đầu
+đừng	quên,lo,ngại,bỏ lỡ,xóa
+càng	tốt,nhanh,sớm,nhiều,lớn
+chỉ	cần,có,là,mới,xem
+luôn	luôn,có,sẵn,giữ,tự động
+vẫn	chưa,có,đang,ổn,tốt
+đều	có,được,là,tốt,chạy
+rồi	ạ,nhé,đó,bạn,đây
+lắm	luôn,nhé,ạ,nha,đó
+quá	trình,tuyệt,nhanh,tốt,đẹp
+hơn	nữa,nhiều,rất,hẳn,trước
+nhất	là,định,quán,trí,từ
