@@ -12,7 +12,7 @@ mã nguồn.
 | Linux one-liner | `curl -fsSL .../install.sh \| bash` | ✅ Đã hoạt động |
 | Debian/Ubuntu (APT) | `sudo apt install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/apt/> |
 | Fedora/RHEL/Rocky/Alma (DNF) | `sudo dnf install gotv` | ✅ Repository đã ký tại <https://isthaison.github.io/gotv/rpm/> |
-| Windows (Winget) | `winget install isthaison.GoTV` | ✅ Đã duyệt (PR [#516748](https://github.com/microsoft/winget-pkgs/pull/516748), 0.9.43) — chờ thêm `WINGET_TOKEN` để tự đẩy bản mới |
+| Windows (Winget) | `winget install isthaison.GoTV` | ✅ Đã duyệt (PR [#516748](https://github.com/microsoft/winget-pkgs/pull/516748), 0.9.43) · ⏳ PR [#525292](https://github.com/microsoft/winget-pkgs/pull/525292) (1.0.4) chờ duyệt |
 | Arch Linux (AUR) | `yay -S gotv-bin` | ⏳ Có PKGBUILD + workflow; AUR đang tạm đóng đăng ký |
 | Fedora/RHEL (COPR) | `dnf copr enable isthaison/gotv` | ⏳ Tài khoản `isthaison` đã xác minh email; chờ đăng nhập tạo project COPR |
 | macOS (Homebrew) | `brew install --cask isthaison/gotv/gotv` | ✅ Tap đã có (`.pkg` chưa notarize) |
