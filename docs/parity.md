@@ -3,9 +3,11 @@
 Mục đích: một chỗ duy nhất để thấy tính năng nào có/thiếu ở đâu, khỏi mò từng thư mục.  
 Kiến trúc chung: `engine/` (C, dùng chung 100%) + adapter native tương thích từng nền tảng (`linux/`, `windows/`, `macos/`).
 
-Linux có adapter IBus đầy đủ và adapter Fcitx5 native. Fcitx5 hiện hỗ trợ gõ
-Telex/VNI, backspace, commit và macro/emoji bằng Tab; gợi ý từ điển/candidate
-list và giao diện khay hiện chỉ được cung cấp qua adapter IBus.
+Linux có hai adapter native đầy đủ: **IBus** và **Fcitx5**. Cả hai đều hỗ trợ
+Telex/VNI, backspace, commit, macro/emoji/GIF bằng Tab, bảng gợi ý từ điển
+(candidate list), tự học từ vựng/sửa lỗi (`learned-words.txt`,
+`learned-corrections.txt`), từ điển theo từng ứng dụng và menu trạng thái nhanh
+(Fcitx5 dùng `StatusArea` native).
 
 Ký hiệu: ✅ có · ⚠️ một phần · ❌ chưa có · ➖ hệ điều hành lo.
 
