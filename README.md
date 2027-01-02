@@ -264,4 +264,12 @@ Dự án phát triển hoàn toàn vì cộng đồng và rất trân trọng m�
 
 Cảm ơn các bạn đã ủng hộ dự án! Xem danh sách chi tiết những người đã star tại **[GitHub Stargazers](https://github.com/isthaison/gotv/stargazers)**.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). *(Tích hợp sẵn trong CI; kích hoạt khi được SignPath Foundation duyệt.)*
+
+- **Team roles:** Approver, Author & Maintainer: [`@isthaison`](https://github.com/isthaison). Mọi thay đổi lên nhánh `main` đều đi qua Pull Request (bật Branch Protection).
+- **Privacy policy:** This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Xem chi tiết tại **[Privacy Policy](https://isthaison.github.io/gotv/privacy.html)**.
+- **Full policy:** Xem **[docs/code-signing-policy.md](docs/code-signing-policy.md)**.
+
 Giấy phép: [MIT](LICENSE).
