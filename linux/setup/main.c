@@ -1543,15 +1543,66 @@ static int setup_cli(GtvConfig *config, const gchar *directory) {
 }
 
 int main(int argc, char **argv) {
-    gboolean tray = FALSE, cli = FALSE;
+    gboolean tray = FALSE, cli = FALSE, show_stats = FALSE;
+    const char *export_path = NULL, *import_path = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--tray")) tray = TRUE;
         else if (!strcmp(argv[i], "--cli")) cli = TRUE;
+        else if (!strcmp(argv[i], "--stats")) show_stats = TRUE;
+        else if (!strcmp(argv[i], "--export") && i + 1 < argc) export_path = argv[++i];
+        else if (!strcmp(argv[i], "--import") && i + 1 < argc) import_path = argv[++i];
         else if (!strcmp(argv[i], "--tab=data")) setup_start_on_data = TRUE;
         else if (!strcmp(argv[i], "--help")) {
-            g_print("GoTV Setup\n  --tray  Chạy indicator\n  --cli   Cấu hình qua terminal\n");
+            g_print("GoTV Setup\n"
+                    "  --tray            Chạy indicator\n"
+                    "  --cli             Cấu hình qua terminal\n"
+                    "  --stats           Xem thống kê cấu hình, từ điển và n-gram đã học\n"
+                    "  --export <file>   Xuất toàn bộ cấu hình & dữ liệu ra 1 file sao lưu\n"
+                    "  --import <file>   Nhập cấu hình & dữ liệu từ file sao lưu\n");
             return 0;
         } else { g_printerr("Tham số không hợp lệ: %s\n", argv[i]); return 1; }
+    }
+    if (export_path || import_path || show_stats) {
+        gchar *directory = gtv_user_path(g_get_user_config_dir(), NULL);
+        GError *err = NULL;
+        int rc = 0;
+        if (export_path) {
+            gint n = gtv_backup_export(directory, export_path, &err);
+            if (n < 0) {
+                g_printerr("Lỗi xuất sao lưu: %s\n", err ? err->message : "unknown");
+                g_clear_error(&err);
+                rc = 1;
+            } else {
+                g_print("Đã xuất %d tệp cấu hình ra %s\n", n, export_path);
+            }
+        }
+        if (rc == 0 && import_path) {
+            gint n = gtv_backup_import(directory, import_path, &err);
+            if (n < 0) {
+                g_printerr("Lỗi nhập sao lưu: %s\n", err ? err->message : "unknown");
+                g_clear_error(&err);
+                rc = 1;
+            } else {
+                gtv_tables_reload();
+                gtv_ngram_reload();
+                g_print("Đã nhập %d tệp cấu hình từ %s\n", n, import_path);
+            }
+        }
+        if (rc == 0 && show_stats) {
+            GtvConfig cfg;
+            gtv_config_load(&cfg, directory);
+            guint ctxs = 0, entries = 0;
+            gtv_ngram_stats(&ctxs, &entries);
+            g_print("GoTV Stats\n");
+            g_print("  Thư mục cấu hình : %s\n", directory);
+            g_print("  Chế độ gõ        : %s\n", cfg.mode == GTV_VNI ? "VNI" : "Telex");
+            g_print("  Dấu hiện đại     : %s\n", cfg.modern ? "bật" : "tắt");
+            g_print("  Gợi ý từ điển    : %s\n", cfg.suggest_enabled ? "bật" : "tắt");
+            g_print("  N-gram đã học    : %u ngữ cảnh (%u cặp từ)\n", ctxs, entries);
+            gtv_config_clear(&cfg);
+        }
+        g_free(directory);
+        return rc;
     }
     gboolean graphical = g_getenv("DISPLAY") || g_getenv("WAYLAND_DISPLAY");
     if (tray) {
